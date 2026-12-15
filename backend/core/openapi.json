@@ -1,0 +1,958 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "TrackPulse API",
+    "version": "0.6.0",
+    "description": "TrackPulse uses 15-minute JWT access tokens and a rotating HttpOnly refresh cookie. A login starts a refresh session with a fixed seven-day lifetime.\n\n**Try it out**\n\n1. Register a customer using a new username and email address.\n\n2. Log in with that email and password. Swagger keeps the access token in the current page and sends it on protected requests.\n\n3. Run **Get the current user**. Run **Refresh access** when you need a new access token. Wait for one refresh to finish before sending another. Every successful refresh replaces the cookie. Reuse of a consumed refresh token revokes that session.\n\n4. Test **List sessions**, **Log out**, or **Log out everywhere** to observe how revoking a session affects access.\n\n**Using another client**\n\nKeep cookies between requests. Call GET /api/auth/csrf/ and send the masked token as **X-CSRFToken** with its corresponding cookie on unsafe requests. Send **Authorization: Bearer <access_token>** on protected operations. Send the refresh cookie to **Refresh access**. Swagger obtains the CSRF token and sends the cookies automatically."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Authentication",
+      "description": "Customer registration and Django session authentication."
+    },
+    {
+      "name": "System",
+      "description": "Service and database health."
+    }
+  ],
+  "paths": {
+    "/api/auth/csrf/": {
+      "get": {
+        "tags": [
+          "Authentication"
+        ],
+        "operationId": "getCsrfToken",
+        "summary": "Get a CSRF token",
+        "description": "Keep the browser's CSRF cookie and send the returned masked token as X-CSRFToken on POST requests.",
+        "responses": {
+          "200": {
+            "description": "The current masked CSRF token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "csrf_token"
+                  ],
+                  "properties": {
+                    "csrf_token": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "Django sets or refreshes the CSRF cookie.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/register/": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "operationId": "registerCustomer",
+        "summary": "Register a customer",
+        "description": "Creates a CUSTOMER account. Sign in separately to start a refresh session. Username and email must be available and both passwords must match. Registration allows five attempts per five minutes by default. The default limit is shared by requests from the same IP address.",
+        "security": [
+          {
+            "csrfToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "Send a JSON body up to 16 KiB.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Customer created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/CsrfFailed"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/api/auth/login/": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "operationId": "login",
+        "summary": "Log in",
+        "description": "Signs in with email and password, returns a short-lived access token, and sets the refresh cookie. Invalid credentials and inactive accounts return the same error. Login allows ten attempts per minute by default. The default limit is shared by requests from the same IP address.",
+        "security": [
+          {
+            "csrfToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "Send a JSON body up to 16 KiB.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Authenticated user and access token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponse"
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "Sets the HttpOnly refresh cookie for the newly created session.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/InvalidCredentials"
+          },
+          "403": {
+            "$ref": "#/components/responses/CsrfFailed"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/api/auth/refresh/": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "operationId": "refreshAccess",
+        "summary": "Refresh access",
+        "description": "Uses the current refresh cookie once and issues a replacement cookie with the original session expiration. Keep the latest cookie, and wait for one refresh to finish before starting another. Reuse of a consumed refresh token revokes that session. Refresh allows 30 attempts per minute by default. The default limit is shared by requests from the same IP address.",
+        "security": [
+          {
+            "refreshCookie": [],
+            "csrfToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A fresh access token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshResponse"
+                }
+              }
+            },
+            "headers": {
+              "Set-Cookie": {
+                "description": "Replaces the HttpOnly refresh cookie.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/RefreshRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/CsrfFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/api/auth/me/": {
+      "get": {
+        "tags": [
+          "Authentication"
+        ],
+        "operationId": "getCurrentUser",
+        "summary": "Get the current user",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The authenticated account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          }
+        }
+      }
+    },
+    "/api/auth/sessions/": {
+      "get": {
+        "tags": [
+          "Authentication"
+        ],
+        "operationId": "listSessions",
+        "summary": "List sessions",
+        "description": "Lists the signed-in user’s active refresh sessions and identifies the current one.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The current user’s active sessions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          }
+        }
+      }
+    },
+    "/api/auth/sessions/{id}/": {
+      "delete": {
+        "tags": [
+          "Authentication"
+        ],
+        "operationId": "revokeSession",
+        "summary": "Revoke a session",
+        "description": "Revokes a session owned by the signed-in user. Revoking the current session also ends access on this device.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Selected session revoked.",
+            "headers": {
+              "Set-Cookie": {
+                "description": "Expires the refresh cookie if this was the current session.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/CsrfFailed"
+          },
+          "404": {
+            "$ref": "#/components/responses/SessionNotFound"
+          }
+        }
+      }
+    },
+    "/api/auth/logout/": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "operationId": "logout",
+        "summary": "Log out",
+        "description": "Revokes the refresh session associated with the Bearer access token. Access tokens for that session stop working.",
+        "security": [
+          {
+            "bearerAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Current session revoked.",
+            "headers": {
+              "Set-Cookie": {
+                "description": "Expires the current refresh cookie.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/CsrfFailed"
+          }
+        }
+      }
+    },
+    "/api/auth/logout-all/": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "operationId": "logoutAll",
+        "summary": "Log out everywhere",
+        "description": "Revokes all refresh sessions for the signed-in user, including the current session.",
+        "security": [
+          {
+            "bearerAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "All sessions revoked.",
+            "headers": {
+              "Set-Cookie": {
+                "description": "Expires the current refresh cookie.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/CsrfFailed"
+          }
+        }
+      }
+    },
+    "/api/auth/change-password/": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "operationId": "changePassword",
+        "summary": "Change password",
+        "description": "Checks the current password, validates the new password and revokes all sessions. Log in again after success.",
+        "security": [
+          {
+            "bearerAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "Send a JSON body up to 16 KiB.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Password changed and all sessions revoked.",
+            "headers": {
+              "Set-Cookie": {
+                "description": "Expires the current refresh cookie.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/CsrfFailed"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          }
+        }
+      }
+    },
+    "/api/health/": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "operationId": "getHealth",
+        "summary": "Check the application and PostgreSQL",
+        "responses": {
+          "200": {
+            "description": "Application and database are healthy.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "service",
+                    "status",
+                    "database"
+                  ],
+                  "properties": {
+                    "service": {
+                      "type": "string",
+                      "enum": [
+                        "TrackPulse"
+                      ]
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "healthy"
+                      ]
+                    },
+                    "database": {
+                      "type": "string",
+                      "enum": [
+                        "connected"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "database"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "unhealthy"
+                      ]
+                    },
+                    "database": {
+                      "type": "string",
+                      "enum": [
+                        "unavailable"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Access token from login or refresh. Swagger holds the token in the current page and attaches it to protected requests."
+      },
+      "refreshCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "trackpulse_refresh",
+        "description": "The browser sends the HttpOnly cookie issued by login or the most recent refresh. Production cookies use HTTPS."
+      },
+      "csrfToken": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-CSRFToken",
+        "description": "The masked csrf_token from GET /api/auth/csrf/ with its corresponding cookie. Swagger UI fetches it automatically for auth POST requests."
+      }
+    },
+    "schemas": {
+      "RegisterRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "username",
+          "email",
+          "password1",
+          "password2"
+        ],
+        "properties": {
+          "username": {
+            "type": "string",
+            "maxLength": 150,
+            "example": "trackpulse_demo_customer"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254,
+            "example": "customer@example.com",
+            "description": "Required email address. Canonical comparison is case-insensitive."
+          },
+          "password1": {
+            "type": "string",
+            "format": "password",
+            "writeOnly": true,
+            "description": "The new account password. It must pass Django's password validators.",
+            "example": ""
+          },
+          "password2": {
+            "type": "string",
+            "format": "password",
+            "writeOnly": true,
+            "description": "Enter the same password again.",
+            "example": ""
+          }
+        }
+      },
+      "LoginRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "email",
+          "password"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254,
+            "description": "The email address used to register.",
+            "example": "customer@example.com"
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "writeOnly": true,
+            "description": "The account password.",
+            "example": ""
+          }
+        }
+      },
+      "UserResponse": {
+        "type": "object",
+        "required": [
+          "user"
+        ],
+        "properties": {
+          "user": {
+            "type": "object",
+            "required": [
+              "id",
+              "username",
+              "email",
+              "role"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "username": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string",
+                "description": "The registered email address, or an empty string."
+              },
+              "role": {
+                "type": "string",
+                "enum": [
+                  "CUSTOMER",
+                  "RIDER",
+                  "DISPATCHER",
+                  "ADMIN"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "fields": {
+                "type": "object",
+                "description": "Validation messages grouped by request field when available.",
+                "additionalProperties": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "LoginResponse": {
+        "type": "object",
+        "required": [
+          "access_token",
+          "token_type",
+          "expires_in",
+          "user"
+        ],
+        "properties": {
+          "access_token": {
+            "type": "string",
+            "description": "Short-lived signed JWT."
+          },
+          "token_type": {
+            "type": "string",
+            "enum": [
+              "Bearer"
+            ]
+          },
+          "expires_in": {
+            "type": "integer",
+            "example": 900,
+            "description": "Access token lifetime in seconds."
+          },
+          "user": {
+            "type": "object",
+            "required": [
+              "id",
+              "username",
+              "email",
+              "role"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "username": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string",
+                "description": "The registered email address, or an empty string."
+              },
+              "role": {
+                "type": "string",
+                "enum": [
+                  "CUSTOMER",
+                  "RIDER",
+                  "DISPATCHER",
+                  "ADMIN"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "RefreshResponse": {
+        "type": "object",
+        "required": [
+          "access_token",
+          "token_type",
+          "expires_in"
+        ],
+        "properties": {
+          "access_token": {
+            "type": "string",
+            "description": "Short-lived signed JWT."
+          },
+          "token_type": {
+            "type": "string",
+            "enum": [
+              "Bearer"
+            ]
+          },
+          "expires_in": {
+            "type": "integer",
+            "example": 900,
+            "description": "Access token lifetime in seconds."
+          }
+        }
+      },
+      "ChangePasswordRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "current_password",
+          "new_password",
+          "new_password_confirmation"
+        ],
+        "properties": {
+          "current_password": {
+            "type": "string",
+            "format": "password",
+            "writeOnly": true,
+            "description": "The account’s current password.",
+            "example": ""
+          },
+          "new_password": {
+            "type": "string",
+            "format": "password",
+            "writeOnly": true,
+            "description": "A new password that passes Django validation.",
+            "example": ""
+          },
+          "new_password_confirmation": {
+            "type": "string",
+            "format": "password",
+            "writeOnly": true,
+            "description": "Enter the same new password again.",
+            "example": ""
+          }
+        }
+      },
+      "Session": {
+        "type": "object",
+        "required": [
+          "id",
+          "device",
+          "created_at",
+          "last_refreshed_at",
+          "expires_at",
+          "is_current"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Refresh session identifier."
+          },
+          "device": {
+            "type": "string",
+            "description": "The device or browser label recorded on login."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_refreshed_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "is_current": {
+            "type": "boolean",
+            "description": "Whether this session issued the supplied access token."
+          }
+        }
+      },
+      "SessionsResponse": {
+        "type": "object",
+        "required": [
+          "sessions"
+        ],
+        "properties": {
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Session"
+            }
+          }
+        }
+      }
+    },
+    "responses": {
+      "InvalidRequest": {
+        "description": "Invalid JSON or invalid fields, including a duplicate username or email during registration.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "InvalidCredentials": {
+        "description": "Invalid username or password.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "AuthenticationRequired": {
+        "description": "A valid Bearer access token for an active session is required.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "CsrfFailed": {
+        "description": "The CSRF token is missing, invalid, or from an untrusted origin.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "UnsupportedMediaType": {
+        "description": "Content-Type must be application/json.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "RateLimited": {
+        "description": "Too many authentication attempts. Try again after the indicated delay.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        },
+        "headers": {
+          "Retry-After": {
+            "description": "Seconds to wait before retrying.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      },
+      "PayloadTooLarge": {
+        "description": "JSON request body exceeds 16 KiB.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "RefreshRequired": {
+        "description": "The refresh cookie is missing, invalid, expired, revoked or already consumed.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "SessionNotFound": {
+        "description": "The requested session was not found for the signed-in user.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      }
+    }
+  }
+}

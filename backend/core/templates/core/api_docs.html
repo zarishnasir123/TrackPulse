@@ -1,0 +1,152 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>TrackPulse API documentation</title>
+    <link rel="stylesheet" href="{% static 'core/swagger-ui.css' %}">
+</head>
+<body>
+    <main id="swagger-ui"
+          data-schema-url="{% url 'openapi-schema' %}"
+          data-csrf-url="{% url 'auth-csrf' %}"></main>
+    <script src="{% static 'core/swagger-ui-bundle.js' %}"></script>
+    <script>
+        (() => {
+            const docs = document.getElementById("swagger-ui");
+            const csrfUrl = new URL(docs.dataset.csrfUrl, window.location.href);
+            const authPath = new URL("..", csrfUrl).pathname;
+            const unsafeMethods = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+            const bearerOperations = new Set([
+                "GET me/", "GET sessions/", "POST logout/", "POST logout-all/",
+                "POST change-password/"
+            ]);
+            const revocationRoutes = new Set(["logout/", "logout-all/", "change-password/"]);
+            const sessionPath = /^sessions\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})\/$/i;
+            let accessToken = null;
+            let currentSessionId = null;
+
+            function authRoute(url) {
+                return url.pathname.startsWith(authPath) ? url.pathname.slice(authPath.length) : "";
+            }
+
+            function setHeader(request, name, value) {
+                request.headers = request.headers || {};
+                for (const oldName of Object.keys(request.headers)) {
+                    if (oldName.toLowerCase() === name.toLowerCase()) {
+                        delete request.headers[oldName];
+                    }
+                }
+                if (value) {
+                    request.headers[name] = value;
+                }
+            }
+
+            function matchSessionId(route) {
+                return sessionPath.exec(route)?.[1].toLowerCase();
+            }
+
+            function tokenSessionId(token) {
+                // This ID only manages the Swagger page state. Django validates the JWT.
+                try {
+                    const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+                    const { sid } = JSON.parse(atob(payload));
+                    return typeof sid === "string" ? sid.toLowerCase() : null;
+                } catch {
+                    return null;
+                }
+            }
+
+            function responseData(response) {
+                const content = response.obj ?? response.body ?? response.data;
+                if (typeof content === "string") {
+                    try {
+                        return JSON.parse(content);
+                    } catch {
+                        return {};
+                    }
+                }
+                return content ?? {};
+            }
+
+            const ui = SwaggerUIBundle({
+                dom_id: "#swagger-ui",
+                url: docs.dataset.schemaUrl,
+                queryConfigEnabled: false,
+                persistAuthorization: false,
+                showMutatedRequest: false,
+                requestSnippetsEnabled: false,
+                plugins: [() => ({ wrapComponents: { curl: () => () => null } })],
+                validatorUrl: null,
+                deepLinking: true,
+                async requestInterceptor(request) {
+                    const target = new URL(request.url, window.location.href);
+                    if (target.origin !== window.location.origin) {
+                        throw new Error("TrackPulse Swagger requests must stay on this site.");
+                    }
+
+                    request.credentials = "same-origin";
+                    request.redirect = "error";
+                    const method = request.method?.toUpperCase();
+                    const route = authRoute(target);
+                    const needsBearer = bearerOperations.has(method + " " + route) ||
+                        (method === "DELETE" && matchSessionId(route));
+                    if (!needsBearer) {
+                        setHeader(request, "Authorization");
+                    } else if (accessToken) {
+                        setHeader(request, "Authorization", "Bearer " + accessToken);
+                    }
+
+                    if (route && unsafeMethods.has(method)) {
+                        const response = await fetch(csrfUrl, {
+                            credentials: "same-origin",
+                            cache: "no-store",
+                            redirect: "error"
+                        });
+                        if (!response.ok) {
+                            throw new Error("Could not obtain a CSRF token.");
+                        }
+                        const { csrf_token: token } = await response.json();
+                        if (typeof token !== "string" || !token) {
+                            throw new Error("The CSRF endpoint did not return a token.");
+                        }
+                        setHeader(request, "X-CSRFToken", token);
+                    }
+                    return request;
+                },
+                responseInterceptor(response) {
+                    if (!response.url) {
+                        return response;
+                    }
+                    const target = new URL(response.url, window.location.href);
+                    if (target.origin !== window.location.origin) {
+                        return response;
+                    }
+                    const route = authRoute(target);
+                    if (response.status === 200 && (route === "login/" || route === "refresh/")) {
+                        const { access_token: token } = responseData(response);
+                        if (typeof token === "string" && token) {
+                            accessToken = token;
+                            currentSessionId = tokenSessionId(token);
+                        }
+                    }
+                    if (response.status === 200 && route === "sessions/" && !currentSessionId) {
+                        const { sessions } = responseData(response);
+                        const id = sessions?.find((session) => session.is_current)?.id;
+                        currentSessionId = typeof id === "string" ? id.toLowerCase() : null;
+                    }
+                    const revokedId = matchSessionId(route);
+                    if (response.status === 204 && (revocationRoutes.has(route) ||
+                        (revokedId && (!currentSessionId || revokedId === currentSessionId)))) {
+                        accessToken = null;
+                        currentSessionId = null;
+                        ui.authActions.logout(["bearerAuth"]);
+                    }
+                    return response;
+                }
+            });
+        })();
+    </script>
+</body>
+</html>

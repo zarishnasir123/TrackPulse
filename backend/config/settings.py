@@ -10,7 +10,9 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 import os
+from datetime import timedelta
 from pathlib import Path
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -58,6 +60,7 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    "accounts.authentication.JWTAuthenticationMiddleware",
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
@@ -139,3 +142,32 @@ STATIC_URL = 'static/'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 AUTH_USER_MODEL = "accounts.User"
+
+
+# Django admin sessions and CSRF protection for browser requests.
+SECURE_SSL_REDIRECT = not DEBUG
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_HTTPONLY = True
+CSRF_FAILURE_VIEW = "core.views.csrf_failure"
+
+TRACKPULSE_JWT_SIGNING_KEY = os.getenv("TRACKPULSE_JWT_SIGNING_KEY", "")
+if len(TRACKPULSE_JWT_SIGNING_KEY.encode("utf-8")) < 32 or TRACKPULSE_JWT_SIGNING_KEY == SECRET_KEY:
+    raise ImproperlyConfigured(
+        "Set TRACKPULSE_JWT_SIGNING_KEY to a distinct random key of at least 32 bytes."
+    )
+TRACKPULSE_JWT_ISSUER = "trackpulse"
+TRACKPULSE_JWT_AUDIENCE = "trackpulse-api"
+TRACKPULSE_ACCESS_TOKEN_LIFETIME = timedelta(minutes=15)
+TRACKPULSE_REFRESH_TOKEN_LIFETIME = timedelta(days=7)
+
+TRACKPULSE_REFRESH_COOKIE_NAME = "trackpulse_refresh"
+TRACKPULSE_REFRESH_COOKIE_PATH = "/api/auth/refresh/"
+TRACKPULSE_REFRESH_COOKIE_SECURE = not DEBUG
+
+# Maximum attempts and window duration in seconds, per direct client IP.
+AUTH_RATE_LIMITS = {
+    "login": (10, 60),
+    "refresh": (30, 60),
+    "register": (5, 300),
+}
