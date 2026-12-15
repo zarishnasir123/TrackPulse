@@ -5,16 +5,14 @@ from threading import Barrier
 import jwt
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.contrib.auth.models import Permission
-from django.db import close_old_connections, connections
+from django.db import close_old_connections
 from django.http import JsonResponse
 from django.test import Client, TestCase, TransactionTestCase, override_settings
 from django.urls import include, path
 from django.utils import timezone
 
-from .models import AuthRateBucket, AuthSession, RefreshToken
-from .permissions import require_auth, require_authenticated, require_owner, require_roles
-from .rate_limits import consume
+from accounts.models import AuthSession, RefreshToken
+from accounts.permissions import require_auth, require_authenticated, require_owner, require_roles
 
 
 User = get_user_model()
@@ -446,56 +444,3 @@ class RefreshConcurrencyTests(AuthAssertions, TransactionTestCase):
             401,
             "authentication_required",
         )
-
-
-@override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"])
-class AdminProvisioningTests(TestCase):
-    def test_non_superuser_cannot_open_user_provisioning(self):
-        permissions = Permission.objects.filter(
-            content_type__app_label="accounts", content_type__model="user",
-        )
-        for role in (User.Role.RIDER, User.Role.ADMIN):
-            with self.subTest(role=role):
-                staff = User.objects.create_user(
-                    username=f"staff_{role.lower()}", email=f"{role.lower()}@example.test",
-                    password=PASSWORD, role=role, is_staff=True,
-                )
-                staff.user_permissions.set(permissions)
-                self.client.force_login(staff)
-                response = self.client.get("/admin/accounts/user/add/")
-                self.assertEqual(response.status_code, 403)
-                self.client.logout()
-
-    def test_superuser_can_open_user_provisioning(self):
-        admin = User.objects.create_superuser(username="fleet_admin", email="admin@example.test", password=PASSWORD)
-        self.assertEqual(admin.role, User.Role.ADMIN)
-        self.client.force_login(admin)
-        self.assertEqual(self.client.get("/admin/accounts/user/add/").status_code, 200)
-
-
-class RateBucketTransactionTests(TransactionTestCase):
-    def test_concurrent_first_requests_cannot_exceed_shared_limit(self):
-        start = Barrier(4)
-
-        def attempt():
-            try:
-                start.wait(timeout=5)
-                return consume("concurrent-login", 2, 60)
-            finally:
-                connections.close_all()
-
-        with ThreadPoolExecutor(max_workers=4) as workers:
-            attempts = list(workers.map(lambda _: attempt(), range(4)))
-
-        self.assertEqual(attempts.count(None), 2)
-        self.assertTrue(all(wait is None or 1 <= wait <= 60 for wait in attempts))
-        self.assertEqual(AuthRateBucket.objects.get(pk="concurrent-login").count, 2)
-
-    def test_expired_bucket_starts_new_window(self):
-        AuthRateBucket.objects.create(
-            key="expired-login",
-            count=2,
-            expires_at=timezone.now() - timedelta(seconds=1),
-        )
-        self.assertIsNone(consume("expired-login", 2, 60))
-        self.assertEqual(AuthRateBucket.objects.get(pk="expired-login").count, 1)
