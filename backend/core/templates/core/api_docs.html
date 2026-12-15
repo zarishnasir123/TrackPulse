@@ -16,12 +16,23 @@
         (() => {
             const docs = document.getElementById("swagger-ui");
             const csrfUrl = new URL(docs.dataset.csrfUrl, window.location.href);
+            const apiPath = new URL("../..", csrfUrl).pathname;
             const authPath = new URL("..", csrfUrl).pathname;
-            const unsafeMethods = new Set(["POST", "PUT", "PATCH", "DELETE"]);
             const bearerOperations = new Set([
-                "GET me/", "GET sessions/", "POST logout/", "POST logout-all/",
-                "POST change-password/"
+                "GET auth/me/", "GET auth/sessions/", "POST auth/logout/",
+                "POST auth/logout-all/", "POST auth/change-password/",
+                "GET orders/", "POST orders/", "GET riders/me/", "PATCH riders/me/",
+                "POST riders/me/go-online/", "POST riders/me/go-offline/",
+                "POST riders/me/location/", "GET dispatch/orders/", "GET dispatch/riders/"
             ]);
+            const csrfOperations = new Set([
+                "POST auth/register/", "POST auth/login/", "POST auth/refresh/",
+                "POST auth/logout/", "POST auth/logout-all/", "POST auth/change-password/",
+                "POST orders/", "PATCH riders/me/", "POST riders/me/go-online/",
+                "POST riders/me/go-offline/", "POST riders/me/location/"
+            ]);
+            const orderDetails = /^orders\/[0-9]+\/$/;
+            const orderCancellation = /^orders\/[0-9]+\/cancel\/$/;
             const revocationRoutes = new Set(["logout/", "logout-all/", "change-password/"]);
             const sessionPath = /^sessions\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})\/$/i;
             let accessToken = null;
@@ -86,19 +97,25 @@
                         throw new Error("TrackPulse Swagger requests must stay on this site.");
                     }
 
-                    request.credentials = "same-origin";
                     request.redirect = "error";
                     const method = request.method?.toUpperCase();
-                    const route = authRoute(target);
-                    const needsBearer = bearerOperations.has(method + " " + route) ||
-                        (method === "DELETE" && matchSessionId(route));
+                    const route = target.pathname.startsWith(apiPath) ? target.pathname.slice(apiPath.length) : "";
+                    const operation = method + " " + route;
+                    const revokesSession = method === "DELETE" && matchSessionId(authRoute(target));
+                    const cancelsOrder = method === "POST" && orderCancellation.test(route);
+                    const readsOrder = method === "GET" && orderDetails.test(route);
+                    const needsBearer = bearerOperations.has(operation) || revokesSession || cancelsOrder || readsOrder;
+                    const needsCsrf = csrfOperations.has(operation) || revokesSession || cancelsOrder;
+                    request.credentials = needsCsrf || operation === "GET auth/csrf/" ? "same-origin" : "omit";
                     if (!needsBearer) {
                         setHeader(request, "Authorization");
                     } else if (accessToken) {
                         setHeader(request, "Authorization", "Bearer " + accessToken);
                     }
 
-                    if (route && unsafeMethods.has(method)) {
+                    if (!needsCsrf) {
+                        setHeader(request, "X-CSRFToken");
+                    } else {
                         const response = await fetch(csrfUrl, {
                             credentials: "same-origin",
                             cache: "no-store",

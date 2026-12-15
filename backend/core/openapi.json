@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "TrackPulse API",
-    "version": "0.6.0",
-    "description": "TrackPulse uses 15-minute JWT access tokens and a rotating HttpOnly refresh cookie. A login starts a refresh session with a fixed seven-day lifetime.\n\n**Try it out**\n\n1. Register a customer using a new username and email address.\n\n2. Log in with that email and password. Swagger keeps the access token in the current page and sends it on protected requests.\n\n3. Run **Get the current user**. Run **Refresh access** when you need a new access token. Wait for one refresh to finish before sending another. Every successful refresh replaces the cookie. Reuse of a consumed refresh token revokes that session.\n\n4. Test **List sessions**, **Log out**, or **Log out everywhere** to observe how revoking a session affects access.\n\n**Using another client**\n\nKeep cookies between requests. Call GET /api/auth/csrf/ and send the masked token as **X-CSRFToken** with its corresponding cookie on unsafe requests. Send **Authorization: Bearer <access_token>** on protected operations. Send the refresh cookie to **Refresh access**. Swagger obtains the CSRF token and sends the cookies automatically."
+    "version": "0.7.0",
+    "description": "TrackPulse uses 15-minute JWT access tokens and a rotating HttpOnly refresh cookie. A login starts a refresh session with a fixed seven-day lifetime.\n\n**Try it out**\n\n1. Register a customer using a new username and email address.\n\n2. Log in with that email and password. Swagger keeps the access token in the current page and sends it on protected requests.\n\n3. Run **Get the current user**. Run **Refresh access** when you need a new access token. Wait for one refresh to finish before sending another. Every successful refresh replaces the cookie. Reuse of a consumed refresh token revokes that session.\n\n4. Test **List sessions**, **Log out**, or **Log out everywhere** to observe how revoking a session affects access.\n\n**Using another client**\n\nKeep cookies between requests. Call GET /api/auth/csrf/ and send the masked token as **X-CSRFToken** with its corresponding cookie on unsafe requests. Send **Authorization: Bearer <access_token>** on protected operations. Send the refresh cookie to **Refresh access**. Swagger obtains the CSRF token and sends the cookies automatically.\n\n**Orders, riders, and dispatch**\n\nUse a customer account to place or track its own orders. Sign in with a rider account to update a profile, availability, or location. Sign in as a dispatcher or admin to read the monitoring lists. Swagger applies the current access token and obtains a CSRF token on supported write operations."
   },
   "servers": [
     {
@@ -18,6 +18,18 @@
     {
       "name": "System",
       "description": "Service and database health."
+    },
+    {
+      "name": "Orders",
+      "description": "Create, track, and cancel orders for the signed-in customer."
+    },
+    {
+      "name": "Riders",
+      "description": "Manage the signed-in rider’s profile, online status, and GPS location."
+    },
+    {
+      "name": "Dispatch",
+      "description": "Monitor orders and riders as an administrator or dispatcher."
     }
   ],
   "paths": {
@@ -527,6 +539,519 @@
           }
         }
       }
+    },
+    "/api/orders/": {
+      "get": {
+        "tags": [
+          "Orders"
+        ],
+        "operationId": "listOrders",
+        "summary": "List my orders",
+        "description": "Returns only orders owned by the signed-in customer.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/PageSize"
+          },
+          {
+            "$ref": "#/components/parameters/DeliveryStatusFilter"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of the customer’s orders.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidQuery"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Orders"
+        ],
+        "operationId": "createOrder",
+        "summary": "Create an order",
+        "description": "Creates an order, a PLACED delivery, and its initial history event in one transaction. Customer identity comes from the access token.",
+        "security": [
+          {
+            "bearerAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOrderRequest"
+              },
+              "example": {
+                "pickup_address": "18 Garden Avenue",
+                "pickup_latitude": "31.520400",
+                "pickup_longitude": 74.3587,
+                "dropoff_address": "25 Park Lane",
+                "dropoff_latitude": "31.549700",
+                "dropoff_longitude": 74.3436,
+                "description": "Sealed parcel",
+                "delivery_instructions": "Leave at reception"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new order and delivery.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          }
+        }
+      }
+    },
+    "/api/orders/{id}/": {
+      "get": {
+        "tags": [
+          "Orders"
+        ],
+        "operationId": "getOrder",
+        "summary": "Get my order",
+        "description": "Returns an order and its delivery history. Only its owner can retrieve it.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrderId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The order and its delivery.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDetailResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/OrderNotFound"
+          }
+        }
+      }
+    },
+    "/api/orders/{id}/cancel/": {
+      "post": {
+        "tags": [
+          "Orders"
+        ],
+        "operationId": "cancelOrder",
+        "summary": "Cancel my order",
+        "description": "Cancels an unassigned PLACED delivery and records the status change. No request body is needed.",
+        "security": [
+          {
+            "bearerAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrderId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The order with its cancelled delivery.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/OrderNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/OrderCancellationConflict"
+          }
+        }
+      }
+    },
+    "/api/riders/me/": {
+      "get": {
+        "tags": [
+          "Riders"
+        ],
+        "operationId": "getRiderProfile",
+        "summary": "Get my rider profile",
+        "description": "Returns the profile of the signed-in rider and their latest accepted location, when available.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The rider profile.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderProfileResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Riders"
+        ],
+        "operationId": "updateRiderProfile",
+        "summary": "Update my vehicle",
+        "description": "Updates the signed-in rider’s vehicle type. Availability is controlled by the operation workflow.",
+        "security": [
+          {
+            "bearerAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRiderProfileRequest"
+              },
+              "example": {
+                "vehicle_type": "BICYCLE"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The updated rider profile.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderProfileResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          }
+        }
+      }
+    },
+    "/api/riders/me/go-online/": {
+      "post": {
+        "tags": [
+          "Riders"
+        ],
+        "operationId": "goOnline",
+        "summary": "Go online",
+        "description": "Marks the signed-in rider as online and preserves their availability status. No request body is needed.",
+        "security": [
+          {
+            "bearerAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The rider profile after going online.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderProfileResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          }
+        }
+      }
+    },
+    "/api/riders/me/go-offline/": {
+      "post": {
+        "tags": [
+          "Riders"
+        ],
+        "operationId": "goOffline",
+        "summary": "Go offline",
+        "description": "Marks the signed-in rider as offline and preserves their availability status. No request body is needed.",
+        "security": [
+          {
+            "bearerAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The rider profile after going offline.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderProfileResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          }
+        }
+      }
+    },
+    "/api/riders/me/location/": {
+      "post": {
+        "tags": [
+          "Riders"
+        ],
+        "operationId": "submitRiderLocation",
+        "summary": "Submit my location",
+        "description": "Adds a GPS reading to history and updates the latest position. Send a new timestamp using an explicit timezone. Readings older than five minutes or no newer than the latest accepted sample return 409. Readings more than 30 seconds in the future or invalid coordinates or timestamps return 400. Replace the example timestamp with the current time before using Try it out.",
+        "security": [
+          {
+            "bearerAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitLocationRequest"
+              },
+              "example": {
+                "latitude": "31.520400",
+                "longitude": 74.3587,
+                "recorded_at": "2026-12-15T12:00:00Z"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The accepted GPS reading.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderLocationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/StaleRiderLocation"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          }
+        }
+      }
+    },
+    "/api/dispatch/orders/": {
+      "get": {
+        "tags": [
+          "Dispatch"
+        ],
+        "operationId": "listDispatchOrders",
+        "summary": "Monitor orders",
+        "description": "Dispatchers and administrators can list orders. The default view shows only PLACED deliveries. Set status to ALL to include every status.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/PageSize"
+          },
+          {
+            "$ref": "#/components/parameters/DispatchStatusFilter"
+          },
+          {
+            "$ref": "#/components/parameters/CustomerIdFilter"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of orders matching the filters.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidQuery"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          }
+        }
+      }
+    },
+    "/api/dispatch/riders/": {
+      "get": {
+        "tags": [
+          "Dispatch"
+        ],
+        "operationId": "listDispatchRiders",
+        "summary": "Monitor riders",
+        "description": "Dispatchers and administrators can list rider profiles with their latest accepted locations. Filter by online status, availability, or vehicle type.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/PageSize"
+          },
+          {
+            "$ref": "#/components/parameters/RiderOnlineFilter"
+          },
+          {
+            "$ref": "#/components/parameters/RiderAvailabilityFilter"
+          },
+          {
+            "$ref": "#/components/parameters/RiderVehicleTypeFilter"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of rider profiles matching the filters.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderProfileList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidQuery"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -851,6 +1376,604 @@
             }
           }
         }
+      },
+      "DeliveryStatus": {
+        "type": "string",
+        "enum": [
+          "PLACED",
+          "ASSIGNED",
+          "PICKED_UP",
+          "IN_TRANSIT",
+          "DELIVERED",
+          "CANCELLED"
+        ]
+      },
+      "VehicleType": {
+        "type": "string",
+        "enum": [
+          "BICYCLE",
+          "MOTORCYCLE",
+          "CAR"
+        ]
+      },
+      "RiderAvailability": {
+        "type": "string",
+        "enum": [
+          "AVAILABLE",
+          "RESERVED",
+          "BUSY"
+        ]
+      },
+      "CreateOrderRequest": {
+        "type": "object",
+        "required": [
+          "pickup_address",
+          "pickup_latitude",
+          "pickup_longitude",
+          "dropoff_address",
+          "dropoff_latitude",
+          "dropoff_longitude"
+        ],
+        "properties": {
+          "pickup_address": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "dropoff_address": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "delivery_instructions": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "pickup_latitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": -90,
+                "maximum": 90
+              },
+              {
+                "type": "string",
+                "pattern": "^[+-]?[0-9]+(?:\\.[0-9]{1,6})?$"
+              }
+            ],
+            "description": "A number or decimal string between -90 and 90 inclusive with at most six decimal places.",
+            "example": "31.520400"
+          },
+          "pickup_longitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": -180,
+                "maximum": 180
+              },
+              {
+                "type": "string",
+                "pattern": "^[+-]?[0-9]+(?:\\.[0-9]{1,6})?$"
+              }
+            ],
+            "description": "A number or decimal string between -180 and 180 inclusive with at most six decimal places.",
+            "example": "74.358700"
+          },
+          "dropoff_latitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": -90,
+                "maximum": 90
+              },
+              {
+                "type": "string",
+                "pattern": "^[+-]?[0-9]+(?:\\.[0-9]{1,6})?$"
+              }
+            ],
+            "description": "A number or decimal string between -90 and 90 inclusive with at most six decimal places.",
+            "example": "31.549700"
+          },
+          "dropoff_longitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": -180,
+                "maximum": 180
+              },
+              {
+                "type": "string",
+                "pattern": "^[+-]?[0-9]+(?:\\.[0-9]{1,6})?$"
+              }
+            ],
+            "description": "A number or decimal string between -180 and 180 inclusive with at most six decimal places.",
+            "example": "74.343600"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Delivery": {
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "created_at",
+          "assigned_at",
+          "picked_up_at",
+          "delivered_at",
+          "cancelled_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "status": {
+            "$ref": "#/components/schemas/DeliveryStatus"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "assigned_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "picked_up_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "delivered_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "cancelled_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "status_history": {
+            "type": "array",
+            "description": "Status changes in chronological order.",
+            "items": {
+              "$ref": "#/components/schemas/DeliveryStatusEvent"
+            }
+          }
+        }
+      },
+      "Order": {
+        "type": "object",
+        "required": [
+          "id",
+          "customer_id",
+          "pickup_address",
+          "dropoff_address",
+          "description",
+          "delivery_instructions",
+          "pickup_latitude",
+          "pickup_longitude",
+          "dropoff_latitude",
+          "dropoff_longitude",
+          "created_at",
+          "updated_at",
+          "delivery"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "customer_id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "pickup_address": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "dropoff_address": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "delivery_instructions": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "pickup_latitude": {
+            "type": "string",
+            "pattern": "^-?[0-9]+\\.[0-9]{6}$",
+            "description": "Decimal coordinate serialized to six decimal places."
+          },
+          "pickup_longitude": {
+            "type": "string",
+            "pattern": "^-?[0-9]+\\.[0-9]{6}$",
+            "description": "Decimal coordinate serialized to six decimal places."
+          },
+          "dropoff_latitude": {
+            "type": "string",
+            "pattern": "^-?[0-9]+\\.[0-9]{6}$",
+            "description": "Decimal coordinate serialized to six decimal places."
+          },
+          "dropoff_longitude": {
+            "type": "string",
+            "pattern": "^-?[0-9]+\\.[0-9]{6}$",
+            "description": "Decimal coordinate serialized to six decimal places."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "delivery": {
+            "$ref": "#/components/schemas/Delivery"
+          }
+        }
+      },
+      "OrderResponse": {
+        "type": "object",
+        "required": [
+          "order"
+        ],
+        "properties": {
+          "order": {
+            "$ref": "#/components/schemas/Order"
+          }
+        }
+      },
+      "OrderList": {
+        "type": "object",
+        "required": [
+          "count",
+          "page",
+          "page_size",
+          "results"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Total rows matching the filters."
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Order"
+            }
+          }
+        }
+      },
+      "RiderLocation": {
+        "type": "object",
+        "required": [
+          "latitude",
+          "longitude",
+          "recorded_at"
+        ],
+        "properties": {
+          "latitude": {
+            "type": "string",
+            "pattern": "^-?[0-9]+\\.[0-9]{6}$",
+            "description": "Decimal coordinate serialized to six decimal places."
+          },
+          "longitude": {
+            "type": "string",
+            "pattern": "^-?[0-9]+\\.[0-9]{6}$",
+            "description": "Decimal coordinate serialized to six decimal places."
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SubmitLocationRequest": {
+        "type": "object",
+        "required": [
+          "latitude",
+          "longitude",
+          "recorded_at"
+        ],
+        "properties": {
+          "latitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": -90,
+                "maximum": 90
+              },
+              {
+                "type": "string",
+                "pattern": "^[+-]?[0-9]+(?:\\.[0-9]{1,6})?$"
+              }
+            ],
+            "description": "A number or decimal string between -90 and 90 inclusive with at most six decimal places.",
+            "example": "31.520400"
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": -180,
+                "maximum": 180
+              },
+              {
+                "type": "string",
+                "pattern": "^[+-]?[0-9]+(?:\\.[0-9]{1,6})?$"
+              }
+            ],
+            "description": "A number or decimal string between -180 and 180 inclusive with at most six decimal places.",
+            "example": "74.358700"
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "ISO 8601 timestamp with an explicit timezone. Replace the example with the current timestamp before submitting.",
+            "maxLength": 50
+          }
+        },
+        "additionalProperties": false
+      },
+      "RiderLocationResponse": {
+        "type": "object",
+        "required": [
+          "location"
+        ],
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/RiderLocation"
+          }
+        }
+      },
+      "UpdateRiderProfileRequest": {
+        "type": "object",
+        "required": [
+          "vehicle_type"
+        ],
+        "properties": {
+          "vehicle_type": {
+            "$ref": "#/components/schemas/VehicleType"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RiderProfile": {
+        "type": "object",
+        "required": [
+          "id",
+          "user_id",
+          "vehicle_type",
+          "is_online",
+          "availability_status",
+          "last_seen_at",
+          "created_at",
+          "updated_at",
+          "latest_location"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "user_id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "vehicle_type": {
+            "type": "string",
+            "enum": [
+              "",
+              "BICYCLE",
+              "MOTORCYCLE",
+              "CAR"
+            ],
+            "description": "An empty string means the rider has not set their vehicle type."
+          },
+          "is_online": {
+            "type": "boolean"
+          },
+          "availability_status": {
+            "$ref": "#/components/schemas/RiderAvailability"
+          },
+          "last_seen_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "latest_location": {
+            "type": "object",
+            "required": [
+              "latitude",
+              "longitude",
+              "recorded_at"
+            ],
+            "properties": {
+              "latitude": {
+                "type": "string",
+                "pattern": "^-?[0-9]+\\.[0-9]{6}$",
+                "description": "Decimal coordinate serialized to six decimal places."
+              },
+              "longitude": {
+                "type": "string",
+                "pattern": "^-?[0-9]+\\.[0-9]{6}$",
+                "description": "Decimal coordinate serialized to six decimal places."
+              },
+              "recorded_at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "nullable": true
+          }
+        }
+      },
+      "RiderProfileResponse": {
+        "type": "object",
+        "required": [
+          "rider"
+        ],
+        "properties": {
+          "rider": {
+            "$ref": "#/components/schemas/RiderProfile"
+          }
+        }
+      },
+      "RiderProfileList": {
+        "type": "object",
+        "required": [
+          "count",
+          "page",
+          "page_size",
+          "results"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Total rows matching the filters."
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiderProfile"
+            }
+          }
+        }
+      },
+      "DeliveryStatusEvent": {
+        "type": "object",
+        "required": [
+          "previous_status",
+          "new_status",
+          "actor_id",
+          "created_at"
+        ],
+        "properties": {
+          "previous_status": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "PLACED",
+              "ASSIGNED",
+              "PICKED_UP",
+              "IN_TRANSIT",
+              "DELIVERED",
+              "CANCELLED",
+              null
+            ],
+            "description": "Null on the initial PLACED event."
+          },
+          "new_status": {
+            "$ref": "#/components/schemas/DeliveryStatus"
+          },
+          "actor_id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DeliveryWithHistory": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Delivery"
+          },
+          {
+            "type": "object",
+            "required": [
+              "status_history"
+            ],
+            "properties": {
+              "status_history": {
+                "type": "array",
+                "description": "Status changes in chronological order.",
+                "items": {
+                  "$ref": "#/components/schemas/DeliveryStatusEvent"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "OrderDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Order"
+          },
+          {
+            "type": "object",
+            "required": [
+              "delivery"
+            ],
+            "properties": {
+              "delivery": {
+                "$ref": "#/components/schemas/DeliveryWithHistory"
+              }
+            }
+          }
+        ]
+      },
+      "OrderDetailResponse": {
+        "type": "object",
+        "required": [
+          "order"
+        ],
+        "properties": {
+          "order": {
+            "$ref": "#/components/schemas/OrderDetail"
+          }
+        }
       }
     },
     "responses": {
@@ -951,6 +2074,150 @@
               "$ref": "#/components/schemas/ErrorResponse"
             }
           }
+        }
+      },
+      "BusinessForbidden": {
+        "description": "The role lacks permission for this operation, or CSRF validation failed on a write request.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "InvalidQuery": {
+        "description": "One or more query parameters are invalid.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "OrderNotFound": {
+        "description": "The order does not exist or belongs to another customer. The error code is resource_not_found.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "OrderCancellationConflict": {
+        "description": "Only an unassigned delivery in PLACED status can be cancelled. The error code is order_not_cancellable.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "StaleRiderLocation": {
+        "description": "The location is over five minutes old or its timestamp is no newer than the latest accepted sample. The error code is stale_location.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      }
+    },
+    "parameters": {
+      "OrderId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "Order identifier.",
+        "schema": {
+          "type": "integer",
+          "format": "int64",
+          "minimum": 1
+        }
+      },
+      "Page": {
+        "name": "page",
+        "in": "query",
+        "description": "One-based page number.",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1
+        }
+      },
+      "PageSize": {
+        "name": "page_size",
+        "in": "query",
+        "description": "Maximum number of results on each page.",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 20
+        }
+      },
+      "DeliveryStatusFilter": {
+        "name": "status",
+        "in": "query",
+        "description": "Filter by delivery status.",
+        "schema": {
+          "$ref": "#/components/schemas/DeliveryStatus"
+        }
+      },
+      "DispatchStatusFilter": {
+        "name": "status",
+        "in": "query",
+        "description": "Defaults to PLACED. Use ALL to include every delivery status.",
+        "schema": {
+          "type": "string",
+          "enum": [
+            "PLACED",
+            "ASSIGNED",
+            "PICKED_UP",
+            "IN_TRANSIT",
+            "DELIVERED",
+            "CANCELLED",
+            "ALL"
+          ],
+          "default": "PLACED"
+        }
+      },
+      "CustomerIdFilter": {
+        "name": "customer_id",
+        "in": "query",
+        "description": "Filter by customer identifier.",
+        "schema": {
+          "type": "integer",
+          "format": "int64",
+          "minimum": 1
+        }
+      },
+      "RiderOnlineFilter": {
+        "name": "is_online",
+        "in": "query",
+        "description": "Filter by online status.",
+        "schema": {
+          "type": "boolean"
+        }
+      },
+      "RiderAvailabilityFilter": {
+        "name": "availability_status",
+        "in": "query",
+        "description": "Filter by dispatch availability.",
+        "schema": {
+          "$ref": "#/components/schemas/RiderAvailability"
+        }
+      },
+      "RiderVehicleTypeFilter": {
+        "name": "vehicle_type",
+        "in": "query",
+        "description": "Filter by vehicle type.",
+        "schema": {
+          "$ref": "#/components/schemas/VehicleType"
         }
       }
     }

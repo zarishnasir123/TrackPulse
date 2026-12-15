@@ -45,6 +45,8 @@ class CustomUserAdmin(ProvisioningAdminPermissions, UserAdmin):
 
     def save_model(self, request, obj, form, change):
         super().save_model(request, obj, form, change)
+        if obj.role == User.Role.RIDER:
+            RiderProfile.objects.get_or_create(user=obj)
         actions = []
         if not change:
             actions.append("ACCOUNT_PROVISIONED")

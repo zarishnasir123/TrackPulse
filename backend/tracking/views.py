@@ -1,3 +1,51 @@
-from django.shortcuts import render
+from django.http import JsonResponse
 
-# Create your views here.
+from accounts.models import User
+from accounts.permissions import require_roles
+from core.api import api_methods, error_response, form_data, validation_error
+
+from . import services
+from .forms import RiderLocationForm, RiderProfileForm
+from .selectors import serialize_location, serialize_rider
+
+
+@api_methods("GET", "PATCH")
+@require_roles(User.Role.RIDER)
+def rider_profile(request):
+    if request.method == "PATCH":
+        data, error = form_data(request, RiderProfileForm)
+        if error is not None:
+            return error
+        rider = services.update_vehicle_type(request.user, data["vehicle_type"])
+    else:
+        rider = services.get_rider_profile(request.user)
+    return JsonResponse({"rider": serialize_rider(rider)})
+
+
+@api_methods("POST")
+@require_roles(User.Role.RIDER)
+def go_online(request):
+    rider = services.set_rider_online(request.user, is_online=True)
+    return JsonResponse({"rider": serialize_rider(rider)})
+
+
+@api_methods("POST")
+@require_roles(User.Role.RIDER)
+def go_offline(request):
+    rider = services.set_rider_online(request.user, is_online=False)
+    return JsonResponse({"rider": serialize_rider(rider)})
+
+
+@api_methods("POST")
+@require_roles(User.Role.RIDER)
+def rider_location(request):
+    data, error = form_data(request, RiderLocationForm)
+    if error is not None:
+        return error
+    try:
+        location = services.record_rider_location(request.user, **data)
+    except services.StaleLocation as exc:
+        return error_response("stale_location", str(exc), status=409)
+    except services.FutureLocation as exc:
+        return validation_error({"recorded_at": [str(exc)]})
+    return JsonResponse({"location": serialize_location(location)}, status=201)

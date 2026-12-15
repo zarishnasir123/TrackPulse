@@ -114,6 +114,11 @@ class RiderProfile(models.Model):
         MOTORCYCLE = "MOTORCYCLE", "Motorcycle"
         CAR = "CAR", "Car"
 
+    class AvailabilityStatus(models.TextChoices):
+        AVAILABLE = "AVAILABLE", "Available"
+        RESERVED = "RESERVED", "Reserved"
+        BUSY = "BUSY", "Busy"
+
     user = models.OneToOneField(
         User,
         on_delete=models.CASCADE,
@@ -122,6 +127,20 @@ class RiderProfile(models.Model):
     )
     vehicle_type = models.CharField(max_length=20, choices=VehicleType.choices, blank=True)
     is_online = models.BooleanField(default=False)
+    availability_status = models.CharField(
+        max_length=9, choices=AvailabilityStatus.choices, default=AvailabilityStatus.AVAILABLE
+    )
+    last_seen_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(default=timezone.now, editable=False)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(availability_status__in=["AVAILABLE", "RESERVED", "BUSY"]),
+                name="rider_availability_status_valid",
+            ),
+        ]
 
     def __str__(self):
         return f"Rider profile #{self.pk}"

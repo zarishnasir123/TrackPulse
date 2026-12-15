@@ -1,3 +1,60 @@
-from django.shortcuts import render
+from django.http import JsonResponse
 
-# Create your views here.
+from accounts.models import User
+from accounts.permissions import require_roles
+from core.api import api_methods, error_response, form_data, paginate
+
+from .forms import OrderFilterForm, OrderForm
+from .models import Delivery, Order
+from .selectors import serialize_order
+from .services import OrderNotCancellable, cancel_order, create_order, get_customer_orders, get_order_details
+
+
+def _not_found():
+    return error_response("resource_not_found", "Resource not found.", status=404)
+
+
+@api_methods("GET", "POST")
+@require_roles(User.Role.CUSTOMER)
+def orders(request):
+    if request.method == "POST":
+        data, error = form_data(request, OrderForm)
+        if error is not None:
+            return error
+        order = create_order(request.user, data)
+        return JsonResponse({"order": serialize_order(order)}, status=201)
+
+    filters = OrderFilterForm(request.GET)
+    if not filters.is_valid():
+        return error_response(
+            "validation_error",
+            "Invalid order filters.",
+            status=400,
+            fields={field: list(errors) for field, errors in filters.errors.items()},
+        )
+    customer_orders = get_customer_orders(request.user, status=filters.cleaned_data["status"])
+    return paginate(request, customer_orders, serialize_order)
+
+
+@api_methods("GET")
+@require_roles(User.Role.CUSTOMER)
+def order_details(request, order_id):
+    try:
+        order = get_order_details(request.user, order_id)
+    except Order.DoesNotExist:
+        return _not_found()
+    return JsonResponse({"order": serialize_order(order, include_history=True)})
+
+
+@api_methods("POST")
+@require_roles(User.Role.CUSTOMER)
+def order_cancel(request, order_id):
+    try:
+        order = cancel_order(request.user, order_id)
+    except (Order.DoesNotExist, Delivery.DoesNotExist):
+        return _not_found()
+    except OrderNotCancellable:
+        return error_response(
+            "order_not_cancellable", "Only unassigned placed orders can be cancelled.", status=409
+        )
+    return JsonResponse({"order": serialize_order(order)})
