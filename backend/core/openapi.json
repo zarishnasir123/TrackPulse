@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "TrackPulse API",
-    "version": "0.7.0",
-    "description": "TrackPulse uses 15-minute JWT access tokens and a rotating HttpOnly refresh cookie. A login starts a refresh session with a fixed seven-day lifetime.\n\n**Try it out**\n\n1. Register a customer using a new username and email address.\n\n2. Log in with that email and password. Swagger keeps the access token in the current page and sends it on protected requests.\n\n3. Run **Get the current user**. Run **Refresh access** when you need a new access token. Wait for one refresh to finish before sending another. Every successful refresh replaces the cookie. Reuse of a consumed refresh token revokes that session.\n\n4. Test **List sessions**, **Log out**, or **Log out everywhere** to observe how revoking a session affects access.\n\n**Using another client**\n\nKeep cookies between requests. Call GET /api/auth/csrf/ and send the masked token as **X-CSRFToken** with its corresponding cookie on unsafe requests. Send **Authorization: Bearer <access_token>** on protected operations. Send the refresh cookie to **Refresh access**. Swagger obtains the CSRF token and sends the cookies automatically.\n\n**Orders, riders, and dispatch**\n\nUse a customer account to place or track its own orders. Sign in with a rider account to update a profile, availability, or location. Sign in as a dispatcher or admin to read the monitoring lists. Swagger applies the current access token and obtains a CSRF token on supported write operations."
+    "version": "0.8.0",
+    "description": "TrackPulse uses 15-minute JWT access tokens and a rotating HttpOnly refresh cookie. A login starts a refresh session with a fixed seven-day lifetime.\n\n**Try it out**\n\n1. Register a customer using a new username and email address.\n\n2. Log in with that email and password. Swagger keeps the access token in the current page and sends it on protected requests.\n\n3. Run **Get the current user**. Run **Refresh access** when you need a new access token. Wait for one refresh to finish before sending another. Every successful refresh replaces the cookie. Reuse of a consumed refresh token revokes that session.\n\n4. Test **List sessions**, **Log out**, or **Log out everywhere** to observe how revoking a session affects access.\n\n**Using another client**\n\nKeep cookies between requests. Call GET /api/auth/csrf/ and send the masked token as **X-CSRFToken** with its corresponding cookie on unsafe requests. Send **Authorization: Bearer <access_token>** on protected operations. Send the refresh cookie to **Refresh access**. Swagger obtains the CSRF token and sends the cookies automatically.\n\n**Orders, riders, and dispatch**\n\nUse a customer account to place or track its own orders. Sign in with a rider account to update a profile, availability, or location. Sign in as a dispatcher or admin to read the monitoring lists. Swagger applies the current access token and obtains a CSRF token on supported write operations.\n\n**Candidate ranking and route preview**\n\nUse a dispatcher account to rank nearby riders or preview a driving route. Requests use a prepared local road graph. Estimated travel times come from road lengths and estimated speeds. Road data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database License."
   },
   "servers": [
     {
@@ -29,7 +29,7 @@
     },
     {
       "name": "Dispatch",
-      "description": "Monitor orders and riders as an administrator or dispatcher."
+      "description": "Monitor orders and riders. Candidate ranking and route previews require a dispatcher account."
     }
   ],
   "paths": {
@@ -1052,6 +1052,161 @@
           }
         }
       }
+    },
+    "/api/dispatch/deliveries/{id}/candidates/": {
+      "get": {
+        "tags": [
+          "Dispatch"
+        ],
+        "operationId": "listDeliveryCandidates",
+        "summary": "Rank rider candidates for pickup",
+        "description": "Requires the DISPATCHER role. Uses the delivery’s pickup within the prepared city boundary. Eligible riders are active, online, and available, with a latest GPS reading from the preceding 15 seconds through the current time by default. Checks the configured radii in order, with defaults of 3, 6, and 10 kilometres. For each radius, it ranks reachable riders from the closest geographic shortlist of up to 10 by default and returns results from the first radius that yields any. Default ranking compares unrounded estimated travel time, then unrounded road distance, then rider profile ID. A delivery without eligible or reachable riders returns an empty candidates array and a null search radius. This operation returns recommendations for dispatch. Road data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database License.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/DeliveryId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ranked candidates from the first successful radius, or an empty result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryCandidatesResponse"
+                },
+                "examples": {
+                  "rankedCandidates": {
+                    "value": {
+                      "delivery_id": 37,
+                      "search_radius_km": 3,
+                      "candidates": [
+                        {
+                          "rider_id": 21,
+                          "username": "demo_rider",
+                          "geographic_distance_km": 1.8,
+                          "distance_km": 2.3,
+                          "estimated_duration_seconds": 420,
+                          "estimated_duration_minutes": 7
+                        }
+                      ]
+                    }
+                  },
+                  "emptyCandidates": {
+                    "value": {
+                      "delivery_id": 37,
+                      "search_radius_km": null,
+                      "candidates": []
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/OutsideServiceArea"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/DeliveryNotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/RoadGraphUnavailable"
+          }
+        }
+      }
+    },
+    "/api/dispatch/routes/preview/": {
+      "post": {
+        "tags": [
+          "Dispatch"
+        ],
+        "operationId": "previewDrivingRoute",
+        "summary": "Preview a driving route",
+        "description": "Requires the DISPATCHER role. Send latitude and longitude for the origin and destination within the prepared city boundary. Both coordinates are snapped to nearby road nodes. The route minimizes estimated travel time and respects one-way roads. The response includes distance, estimated duration, and a GeoJSON LineString. Use coordinates from the configured city. The example uses Gujranwala, the default service area. Road data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database License.",
+        "security": [
+          {
+            "bearerAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoutePreviewRequest"
+              },
+              "example": {
+                "origin_latitude": "32.187700",
+                "origin_longitude": 74.1945,
+                "destination_latitude": "32.191000",
+                "destination_longitude": 74.198
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The estimated driving route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutePreviewResponse"
+                },
+                "example": {
+                  "distance_km": 2.3,
+                  "estimated_duration_seconds": 420,
+                  "estimated_duration_minutes": 7,
+                  "route_geometry": {
+                    "type": "LineString",
+                    "coordinates": [
+                      [
+                        74.1945,
+                        32.1877
+                      ],
+                      [
+                        74.198,
+                        32.191
+                      ]
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRoutePreview"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/RouteNotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/RoadGraphUnavailable"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1974,6 +2129,203 @@
             "$ref": "#/components/schemas/OrderDetail"
           }
         }
+      },
+      "RoutePreviewRequest": {
+        "type": "object",
+        "required": [
+          "origin_latitude",
+          "origin_longitude",
+          "destination_latitude",
+          "destination_longitude"
+        ],
+        "properties": {
+          "origin_latitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": -90,
+                "maximum": 90
+              },
+              {
+                "type": "string",
+                "pattern": "^[+-]?[0-9]+(?:\\.[0-9]{1,6})?$"
+              }
+            ],
+            "description": "JSON number or decimal string between -90 and 90, with at most six decimal places.",
+            "example": "32.187700"
+          },
+          "origin_longitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": -180,
+                "maximum": 180
+              },
+              {
+                "type": "string",
+                "pattern": "^[+-]?[0-9]+(?:\\.[0-9]{1,6})?$"
+              }
+            ],
+            "description": "JSON number or decimal string between -180 and 180, with at most six decimal places.",
+            "example": "74.194500"
+          },
+          "destination_latitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": -90,
+                "maximum": 90
+              },
+              {
+                "type": "string",
+                "pattern": "^[+-]?[0-9]+(?:\\.[0-9]{1,6})?$"
+              }
+            ],
+            "description": "JSON number or decimal string between -90 and 90, with at most six decimal places.",
+            "example": "32.191000"
+          },
+          "destination_longitude": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": -180,
+                "maximum": 180
+              },
+              {
+                "type": "string",
+                "pattern": "^[+-]?[0-9]+(?:\\.[0-9]{1,6})?$"
+              }
+            ],
+            "description": "JSON number or decimal string between -180 and 180, with at most six decimal places.",
+            "example": "74.198000"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RoutePreviewResponse": {
+        "type": "object",
+        "required": [
+          "distance_km",
+          "estimated_duration_seconds",
+          "estimated_duration_minutes",
+          "route_geometry"
+        ],
+        "properties": {
+          "distance_km": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Length of the estimated driving route in kilometres. Rounded to three decimal places."
+          },
+          "estimated_duration_seconds": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Estimated travel time in seconds based on road speeds. Rounded up to a whole second."
+          },
+          "estimated_duration_minutes": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Estimated travel time in minutes based on road speeds. Rounded to two decimal places."
+          },
+          "route_geometry": {
+            "$ref": "#/components/schemas/RouteLineString"
+          }
+        }
+      },
+      "RouteLineString": {
+        "type": "object",
+        "required": [
+          "type",
+          "coordinates"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "LineString"
+            ]
+          },
+          "coordinates": {
+            "type": "array",
+            "minItems": 2,
+            "description": "GeoJSON coordinates in longitude, latitude order.",
+            "items": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "type": "number"
+              }
+            }
+          }
+        }
+      },
+      "RankedRiderCandidate": {
+        "type": "object",
+        "required": [
+          "rider_id",
+          "username",
+          "geographic_distance_km",
+          "distance_km",
+          "estimated_duration_seconds",
+          "estimated_duration_minutes"
+        ],
+        "properties": {
+          "rider_id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "username": {
+            "type": "string"
+          },
+          "geographic_distance_km": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Haversine distance from the rider’s latest position to pickup, in kilometres. Rounded to three decimal places."
+          },
+          "distance_km": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Length of the estimated driving route in kilometres. Rounded to three decimal places."
+          },
+          "estimated_duration_seconds": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Estimated travel time in seconds based on road speeds. Rounded up to a whole second."
+          },
+          "estimated_duration_minutes": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Estimated travel time in minutes based on road speeds. Rounded to two decimal places."
+          }
+        }
+      },
+      "DeliveryCandidatesResponse": {
+        "type": "object",
+        "required": [
+          "delivery_id",
+          "search_radius_km",
+          "candidates"
+        ],
+        "properties": {
+          "delivery_id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "search_radius_km": {
+            "type": "number",
+            "minimum": 0,
+            "description": "First configured search radius with a reachable shortlisted candidate. Null when no candidates are returned.",
+            "nullable": true
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RankedRiderCandidate"
+            }
+          }
+        }
       }
     },
     "responses": {
@@ -2125,6 +2477,114 @@
             }
           }
         }
+      },
+      "OutsideServiceArea": {
+        "description": "The delivery pickup is outside the prepared city boundary.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            },
+            "examples": {
+              "outsideServiceArea": {
+                "value": {
+                  "error": {
+                    "code": "outside_service_area",
+                    "message": "Location is outside the supported service area."
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "InvalidRoutePreview": {
+        "description": "Invalid JSON or coordinates, or an origin or destination outside the prepared city boundary.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            },
+            "examples": {
+              "invalidCoordinate": {
+                "value": {
+                  "error": {
+                    "code": "validation_error",
+                    "message": "Check the submitted fields."
+                  }
+                }
+              },
+              "outsideServiceArea": {
+                "value": {
+                  "error": {
+                    "code": "outside_service_area",
+                    "message": "Location is outside the supported service area."
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "DeliveryNotFound": {
+        "description": "The delivery does not exist.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            },
+            "examples": {
+              "resourceNotFound": {
+                "value": {
+                  "error": {
+                    "code": "resource_not_found",
+                    "message": "Resource not found."
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "RouteNotFound": {
+        "description": "A coordinate is too far from the road network or no directed route connects the snapped nodes.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            },
+            "examples": {
+              "routeNotFound": {
+                "value": {
+                  "error": {
+                    "code": "route_not_found",
+                    "message": "A drivable route could not be found."
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "RoadGraphUnavailable": {
+        "description": "The prepared driving graph or city boundary is missing or unusable.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            },
+            "examples": {
+              "roadGraphUnavailable": {
+                "value": {
+                  "error": {
+                    "code": "road_graph_unavailable",
+                    "message": "The prepared road network is unavailable."
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "parameters": {
@@ -2219,6 +2679,17 @@
         "schema": {
           "$ref": "#/components/schemas/VehicleType"
         }
+      },
+      "DeliveryId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64",
+          "minimum": 1
+        },
+        "description": "Delivery identifier, available as delivery.id on a dispatch order."
       }
     }
   }

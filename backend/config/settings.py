@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 import os
 from datetime import timedelta
+from math import isfinite
 from pathlib import Path
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
@@ -171,3 +172,39 @@ AUTH_RATE_LIMITS = {
     "refresh": (30, 60),
     "register": (5, 300),
 }
+
+
+
+# Geospatial routing only reads the prepared local graph at request time.
+TRACKPULSE_SERVICE_AREA = os.getenv("TRACKPULSE_SERVICE_AREA", "Gujranwala, Punjab, Pakistan")
+TRACKPULSE_ROAD_NETWORK_TYPE = os.getenv("TRACKPULSE_ROAD_NETWORK_TYPE", "drive")
+TRACKPULSE_ROAD_GRAPH_PATH = (
+    BASE_DIR / Path(os.getenv("TRACKPULSE_ROAD_GRAPH_PATH", ".data/road-network.graphml")).expanduser()
+).resolve()
+TRACKPULSE_OSM_OVERPASS_URL = os.getenv("TRACKPULSE_OSM_OVERPASS_URL", "https://overpass-api.de/api")
+TRACKPULSE_RIDER_RANKING_ORDER = ("duration_seconds", "distance_m", "rider_id")
+
+try:
+    TRACKPULSE_SEARCH_RADII_KM = tuple(
+        float(value.strip()) for value in os.getenv("TRACKPULSE_SEARCH_RADII_KM", "3,6,10").split(",")
+    )
+    TRACKPULSE_GPS_FRESHNESS_SECONDS = int(os.getenv("TRACKPULSE_GPS_FRESHNESS_SECONDS", "15"))
+    TRACKPULSE_MAX_SHORTLISTED_RIDERS = int(os.getenv("TRACKPULSE_MAX_SHORTLISTED_RIDERS", "10"))
+    TRACKPULSE_MAX_SNAP_DISTANCE_METERS = float(os.getenv("TRACKPULSE_MAX_SNAP_DISTANCE_METERS", "1000"))
+    TRACKPULSE_OSM_REQUEST_TIMEOUT_SECONDS = int(os.getenv("TRACKPULSE_OSM_REQUEST_TIMEOUT_SECONDS", "60"))
+except ValueError as exc:
+    raise ImproperlyConfigured("TrackPulse geospatial numeric settings are invalid.") from exc
+
+if (
+    not all(isfinite(radius) and radius > 0 for radius in TRACKPULSE_SEARCH_RADII_KM)
+    or tuple(sorted(set(TRACKPULSE_SEARCH_RADII_KM))) != TRACKPULSE_SEARCH_RADII_KM
+):
+    raise ImproperlyConfigured("TRACKPULSE_SEARCH_RADII_KM must be strictly increasing positive radii.")
+if (
+    TRACKPULSE_GPS_FRESHNESS_SECONDS <= 0
+    or TRACKPULSE_MAX_SHORTLISTED_RIDERS <= 0
+    or not isfinite(TRACKPULSE_MAX_SNAP_DISTANCE_METERS)
+    or TRACKPULSE_MAX_SNAP_DISTANCE_METERS <= 0
+    or TRACKPULSE_OSM_REQUEST_TIMEOUT_SECONDS <= 0
+):
+    raise ImproperlyConfigured("TrackPulse geospatial limits must be positive.")

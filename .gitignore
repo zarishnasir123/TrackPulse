@@ -22,3 +22,6 @@ dist/
 
 # Logs
 *.log
+
+# Generated routing graph and OSM request cache
+/backend/.data/

@@ -23,16 +23,19 @@
                 "POST auth/logout-all/", "POST auth/change-password/",
                 "GET orders/", "POST orders/", "GET riders/me/", "PATCH riders/me/",
                 "POST riders/me/go-online/", "POST riders/me/go-offline/",
-                "POST riders/me/location/", "GET dispatch/orders/", "GET dispatch/riders/"
+                "POST riders/me/location/", "GET dispatch/orders/", "GET dispatch/riders/",
+                "POST dispatch/routes/preview/"
             ]);
             const csrfOperations = new Set([
                 "POST auth/register/", "POST auth/login/", "POST auth/refresh/",
                 "POST auth/logout/", "POST auth/logout-all/", "POST auth/change-password/",
                 "POST orders/", "PATCH riders/me/", "POST riders/me/go-online/",
-                "POST riders/me/go-offline/", "POST riders/me/location/"
+                "POST riders/me/go-offline/", "POST riders/me/location/",
+                "POST dispatch/routes/preview/"
             ]);
             const orderDetails = /^orders\/[0-9]+\/$/;
             const orderCancellation = /^orders\/[0-9]+\/cancel\/$/;
+            const deliveryCandidates = /^dispatch\/deliveries\/[0-9]+\/candidates\/$/;
             const revocationRoutes = new Set(["logout/", "logout-all/", "change-password/"]);
             const sessionPath = /^sessions\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})\/$/i;
             let accessToken = null;
@@ -104,7 +107,9 @@
                     const revokesSession = method === "DELETE" && matchSessionId(authRoute(target));
                     const cancelsOrder = method === "POST" && orderCancellation.test(route);
                     const readsOrder = method === "GET" && orderDetails.test(route);
-                    const needsBearer = bearerOperations.has(operation) || revokesSession || cancelsOrder || readsOrder;
+                    const readsCandidates = method === "GET" && deliveryCandidates.test(route);
+                    const needsBearer = bearerOperations.has(operation) || revokesSession || cancelsOrder ||
+                        readsOrder || readsCandidates;
                     const needsCsrf = csrfOperations.has(operation) || revokesSession || cancelsOrder;
                     request.credentials = needsCsrf || operation === "GET auth/csrf/" ? "same-origin" : "omit";
                     if (!needsBearer) {
