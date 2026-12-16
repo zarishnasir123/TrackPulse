@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "TrackPulse API",
-    "version": "0.8.0",
-    "description": "TrackPulse uses 15-minute JWT access tokens and a rotating HttpOnly refresh cookie. A login starts a refresh session with a fixed seven-day lifetime.\n\n**Try it out**\n\n1. Register a customer using a new username and email address.\n\n2. Log in with that email and password. Swagger keeps the access token in the current page and sends it on protected requests.\n\n3. Run **Get the current user**. Run **Refresh access** when you need a new access token. Wait for one refresh to finish before sending another. Every successful refresh replaces the cookie. Reuse of a consumed refresh token revokes that session.\n\n4. Test **List sessions**, **Log out**, or **Log out everywhere** to observe how revoking a session affects access.\n\n**Using another client**\n\nKeep cookies between requests. Call GET /api/auth/csrf/ and send the masked token as **X-CSRFToken** with its corresponding cookie on unsafe requests. Send **Authorization: Bearer <access_token>** on protected operations. Send the refresh cookie to **Refresh access**. Swagger obtains the CSRF token and sends the cookies automatically.\n\n**Orders, riders, and dispatch**\n\nUse a customer account to place or track its own orders. Sign in with a rider account to update a profile, availability, or location. Sign in as a dispatcher or admin to read the monitoring lists. Swagger applies the current access token and obtains a CSRF token on supported write operations.\n\n**Candidate ranking and route preview**\n\nUse a dispatcher account to rank nearby riders or preview a driving route. Requests use a prepared local road graph. Estimated travel times come from road lengths and estimated speeds. Road data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database License."
+    "version": "0.9.0",
+    "description": "TrackPulse uses 15-minute JWT access tokens and a rotating HttpOnly refresh cookie. A login starts a refresh session with a fixed seven-day lifetime.\n\n**Try it out**\n\n1. Register a customer using a new username and email address.\n\n2. Log in with that email and password. Swagger keeps the access token in the current page and sends it on protected requests.\n\n3. Run **Get the current user**. Run **Refresh access** when you need a new access token. Wait for one refresh to finish before sending another. Every successful refresh replaces the cookie. Reuse of a consumed refresh token revokes that session.\n\n4. Test **List sessions**, **Log out**, or **Log out everywhere** to observe how revoking a session affects access.\n\n**Using another client**\n\nKeep cookies between requests. Call GET /api/auth/csrf/ and send the masked token as **X-CSRFToken** with its corresponding cookie on unsafe requests. Send **Authorization: Bearer <access_token>** on protected operations. Send the refresh cookie to **Refresh access**. Swagger obtains the CSRF token and sends the cookies automatically.\n\n**Orders, riders, and dispatch**\n\nUse a customer account to place or track its own orders. Sign in with a rider account to update a profile, availability, or location. Sign in as a dispatcher or admin to read the monitoring lists. Swagger applies the current access token and obtains a CSRF token on supported write operations.\n\n**Candidate ranking and route preview**\n\nUse a dispatcher account to rank nearby riders or preview a driving route. Requests use a prepared local road graph. Estimated travel times come from road lengths and estimated speeds. Road data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database License.\n\n**Gujranwala demo**\n\nCreate an order as a customer and note its delivery.id. As a rider, go online and execute Submit my location using the supplied coordinates. As a dispatcher, run Rank rider candidates for pickup with the delivery ID. Preview a driving route uses the same rider position and pickup. Submit a fresh rider location if the current reading is stale. If you use a road graph for another city, choose coordinates inside its service area.\n\n**Automatic dispatch**\n\nA new order queues a dispatch job in PostgreSQL. Start the dispatch worker in a separate terminal with python manage.py run_dispatch_worker. Sign in as a dispatcher to inspect jobs and attempts. A candidate-ready job has identified a rider. The delivery remains PLACED until assignment in a later phase. Use the escalated list and submit a reason to restart automatic search."
   },
   "servers": [
     {
@@ -29,7 +29,7 @@
     },
     {
       "name": "Dispatch",
-      "description": "Monitor orders and riders. Candidate ranking and route previews require a dispatcher account."
+      "description": "Monitor orders and riders. A dispatcher account can rank riders, preview routes, inspect automatic dispatch jobs and retry escalated jobs."
     }
   ],
   "paths": {
@@ -592,7 +592,7 @@
         ],
         "operationId": "createOrder",
         "summary": "Create an order",
-        "description": "Creates an order, a PLACED delivery, and its initial history event in one transaction. Customer identity comes from the access token.",
+        "description": "Creates an order, a PLACED delivery, and its initial history event in one transaction. Customer identity comes from the access token. The Gujranwala example queues a delivery near the rider location example.",
         "security": [
           {
             "bearerAuth": [],
@@ -606,15 +606,10 @@
               "schema": {
                 "$ref": "#/components/schemas/CreateOrderRequest"
               },
-              "example": {
-                "pickup_address": "18 Garden Avenue",
-                "pickup_latitude": "31.520400",
-                "pickup_longitude": 74.3587,
-                "dropoff_address": "25 Park Lane",
-                "dropoff_latitude": "31.549700",
-                "dropoff_longitude": 74.3436,
-                "description": "Sealed parcel",
-                "delivery_instructions": "Leave at reception"
+              "examples": {
+                "demo": {
+                  "$ref": "#/components/examples/GujranwalaOrder"
+                }
               }
             }
           }
@@ -896,7 +891,7 @@
         ],
         "operationId": "submitRiderLocation",
         "summary": "Submit my location",
-        "description": "Adds a GPS reading to history and updates the latest position. Send a new timestamp using an explicit timezone. Readings older than five minutes or no newer than the latest accepted sample return 409. Readings more than 30 seconds in the future or invalid coordinates or timestamps return 400. Replace the example timestamp with the current time before using Try it out.",
+        "description": "Adds a GPS reading to history and updates the latest position. Send a new timestamp using an explicit timezone. Readings older than five minutes or no newer than the latest accepted sample return 409. Readings more than 30 seconds in the future or invalid coordinates or timestamps return 400. Swagger replaces the unchanged demo timestamp with the current UTC time on every Execute. Set a custom timestamp to test validation. Other clients should send the actual GPS timestamp.",
         "security": [
           {
             "bearerAuth": [],
@@ -910,10 +905,10 @@
               "schema": {
                 "$ref": "#/components/schemas/SubmitLocationRequest"
               },
-              "example": {
-                "latitude": "31.520400",
-                "longitude": 74.3587,
-                "recorded_at": "2026-12-15T12:00:00Z"
+              "examples": {
+                "demo": {
+                  "$ref": "#/components/examples/GujranwalaRiderLocation"
+                }
               }
             }
           }
@@ -1146,11 +1141,10 @@
               "schema": {
                 "$ref": "#/components/schemas/RoutePreviewRequest"
               },
-              "example": {
-                "origin_latitude": "32.187700",
-                "origin_longitude": 74.1945,
-                "destination_latitude": "32.191000",
-                "destination_longitude": 74.198
+              "examples": {
+                "demo": {
+                  "$ref": "#/components/examples/GujranwalaRoutePreview"
+                }
               }
             }
           }
@@ -1207,9 +1201,290 @@
           }
         }
       }
+    },
+    "/api/dispatch/jobs/": {
+      "get": {
+        "tags": [
+          "Dispatch"
+        ],
+        "operationId": "listDispatchJobs",
+        "summary": "List dispatch jobs",
+        "description": "Requires the DISPATCHER role. Returns the newest jobs first. Use status to filter by dispatch state.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/DispatchJobStatusFilter"
+          },
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/PageSize"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of dispatch jobs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispatchJobList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidQuery"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          }
+        }
+      }
+    },
+    "/api/dispatch/jobs/{id}/": {
+      "get": {
+        "tags": [
+          "Dispatch"
+        ],
+        "operationId": "getDispatchJob",
+        "summary": "Get dispatch job",
+        "description": "Requires the DISPATCHER role. Returns dispatch status, delivery status, the selected rider when ready, and the most recent dispatcher restart with its actor, reason, and timestamp.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/DispatchJobId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dispatch job details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispatchJobDetailResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/DispatchJobNotFound"
+          }
+        }
+      }
+    },
+    "/api/dispatch/jobs/{id}/attempts/": {
+      "get": {
+        "tags": [
+          "Dispatch"
+        ],
+        "operationId": "listDispatchAttempts",
+        "summary": "List dispatch attempts",
+        "description": "Requires the DISPATCHER role. Returns search attempts in attempt-number order, including any running attempt.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/DispatchJobId"
+          },
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/PageSize"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of dispatch attempts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispatchAttemptList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidQuery"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/DispatchJobNotFound"
+          }
+        }
+      }
+    },
+    "/api/dispatch/escalated/": {
+      "get": {
+        "tags": [
+          "Dispatch"
+        ],
+        "operationId": "listEscalatedDispatchJobs",
+        "summary": "List escalated dispatch jobs",
+        "description": "Requires the DISPATCHER role. Returns jobs waiting for dispatcher intervention, newest jobs first.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/PageSize"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of escalated dispatch jobs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispatchJobList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidQuery"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          }
+        }
+      }
+    },
+    "/api/dispatch/jobs/{id}/retry/": {
+      "post": {
+        "tags": [
+          "Dispatch"
+        ],
+        "operationId": "retryDispatchJob",
+        "summary": "Restart automatic dispatch",
+        "description": "Requires the DISPATCHER role. Schedules the job for the worker with a new deadline. Existing attempts remain available. The acting dispatcher, reason, and timestamp are recorded.",
+        "security": [
+          {
+            "bearerAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/DispatchJobId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DispatchRetryRequest"
+              },
+              "example": {
+                "reason": "A nearby rider is available again."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The job has been requeued for processing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispatchJobResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidDispatchRetry"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/DispatchRetryForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/DispatchJobNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/DispatchRetryConflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          }
+        }
+      }
     }
   },
   "components": {
+    "examples": {
+      "GujranwalaOrder": {
+        "summary": "Place a Gujranwala demo order",
+        "value": {
+          "pickup_address": "Demo pickup, Gujranwala",
+          "pickup_latitude": "32.191000",
+          "pickup_longitude": "74.198000",
+          "dropoff_address": "Demo drop-off, Gujranwala",
+          "dropoff_latitude": "32.187700",
+          "dropoff_longitude": "74.194500",
+          "description": "Sealed parcel",
+          "delivery_instructions": "Leave at reception"
+        }
+      },
+      "GujranwalaRiderLocation": {
+        "summary": "Send the nearby demo rider's position",
+        "value": {
+          "latitude": "32.187700",
+          "longitude": "74.194500",
+          "recorded_at": "2000-01-01T00:00:00Z"
+        }
+      },
+      "GujranwalaRoutePreview": {
+        "summary": "Preview the demo rider's drive to the pickup",
+        "value": {
+          "origin_latitude": "32.187700",
+          "origin_longitude": "74.194500",
+          "destination_latitude": "32.191000",
+          "destination_longitude": "74.198000"
+        }
+      }
+    },
     "securitySchemes": {
       "bearerAuth": {
         "type": "http",
@@ -1589,64 +1864,16 @@
             "maxLength": 2000
           },
           "pickup_latitude": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": -90,
-                "maximum": 90
-              },
-              {
-                "type": "string",
-                "pattern": "^[+-]?[0-9]+(?:\\.[0-9]{1,6})?$"
-              }
-            ],
-            "description": "A number or decimal string between -90 and 90 inclusive with at most six decimal places.",
-            "example": "31.520400"
+            "$ref": "#/components/schemas/LatitudeInput"
           },
           "pickup_longitude": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": -180,
-                "maximum": 180
-              },
-              {
-                "type": "string",
-                "pattern": "^[+-]?[0-9]+(?:\\.[0-9]{1,6})?$"
-              }
-            ],
-            "description": "A number or decimal string between -180 and 180 inclusive with at most six decimal places.",
-            "example": "74.358700"
+            "$ref": "#/components/schemas/LongitudeInput"
           },
           "dropoff_latitude": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": -90,
-                "maximum": 90
-              },
-              {
-                "type": "string",
-                "pattern": "^[+-]?[0-9]+(?:\\.[0-9]{1,6})?$"
-              }
-            ],
-            "description": "A number or decimal string between -90 and 90 inclusive with at most six decimal places.",
-            "example": "31.549700"
+            "$ref": "#/components/schemas/LatitudeInput"
           },
           "dropoff_longitude": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": -180,
-                "maximum": 180
-              },
-              {
-                "type": "string",
-                "pattern": "^[+-]?[0-9]+(?:\\.[0-9]{1,6})?$"
-              }
-            ],
-            "description": "A number or decimal string between -180 and 180 inclusive with at most six decimal places.",
-            "example": "74.343600"
+            "$ref": "#/components/schemas/LongitudeInput"
           }
         },
         "additionalProperties": false
@@ -1858,39 +2085,15 @@
         ],
         "properties": {
           "latitude": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": -90,
-                "maximum": 90
-              },
-              {
-                "type": "string",
-                "pattern": "^[+-]?[0-9]+(?:\\.[0-9]{1,6})?$"
-              }
-            ],
-            "description": "A number or decimal string between -90 and 90 inclusive with at most six decimal places.",
-            "example": "31.520400"
+            "$ref": "#/components/schemas/LatitudeInput"
           },
           "longitude": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": -180,
-                "maximum": 180
-              },
-              {
-                "type": "string",
-                "pattern": "^[+-]?[0-9]+(?:\\.[0-9]{1,6})?$"
-              }
-            ],
-            "description": "A number or decimal string between -180 and 180 inclusive with at most six decimal places.",
-            "example": "74.358700"
+            "$ref": "#/components/schemas/LongitudeInput"
           },
           "recorded_at": {
             "type": "string",
             "format": "date-time",
-            "description": "ISO 8601 timestamp with an explicit timezone. Replace the example with the current timestamp before submitting.",
+            "description": "ISO 8601 GPS timestamp with an explicit timezone.",
             "maxLength": 50
           }
         },
@@ -2140,64 +2343,16 @@
         ],
         "properties": {
           "origin_latitude": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": -90,
-                "maximum": 90
-              },
-              {
-                "type": "string",
-                "pattern": "^[+-]?[0-9]+(?:\\.[0-9]{1,6})?$"
-              }
-            ],
-            "description": "JSON number or decimal string between -90 and 90, with at most six decimal places.",
-            "example": "32.187700"
+            "$ref": "#/components/schemas/LatitudeInput"
           },
           "origin_longitude": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": -180,
-                "maximum": 180
-              },
-              {
-                "type": "string",
-                "pattern": "^[+-]?[0-9]+(?:\\.[0-9]{1,6})?$"
-              }
-            ],
-            "description": "JSON number or decimal string between -180 and 180, with at most six decimal places.",
-            "example": "74.194500"
+            "$ref": "#/components/schemas/LongitudeInput"
           },
           "destination_latitude": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": -90,
-                "maximum": 90
-              },
-              {
-                "type": "string",
-                "pattern": "^[+-]?[0-9]+(?:\\.[0-9]{1,6})?$"
-              }
-            ],
-            "description": "JSON number or decimal string between -90 and 90, with at most six decimal places.",
-            "example": "32.191000"
+            "$ref": "#/components/schemas/LatitudeInput"
           },
           "destination_longitude": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": -180,
-                "maximum": 180
-              },
-              {
-                "type": "string",
-                "pattern": "^[+-]?[0-9]+(?:\\.[0-9]{1,6})?$"
-              }
-            ],
-            "description": "JSON number or decimal string between -180 and 180, with at most six decimal places.",
-            "example": "74.198000"
+            "$ref": "#/components/schemas/LongitudeInput"
           }
         },
         "additionalProperties": false
@@ -2326,6 +2481,311 @@
             }
           }
         }
+      },
+      "DispatchJobStatus": {
+        "type": "string",
+        "enum": [
+          "PENDING",
+          "SEARCHING",
+          "CANDIDATE_READY",
+          "WAITING_FOR_RESPONSE",
+          "RETRY_SCHEDULED",
+          "ASSIGNED",
+          "ESCALATED",
+          "CANCELLED"
+        ]
+      },
+      "DispatchJob": {
+        "type": "object",
+        "required": [
+          "id",
+          "delivery_id",
+          "delivery_status",
+          "status",
+          "mode",
+          "attempt_count",
+          "next_retry_at",
+          "deadline_at",
+          "selected_rider_id",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "delivery_id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "delivery_status": {
+            "$ref": "#/components/schemas/DeliveryStatus"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DispatchJobStatus"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "AUTOMATIC",
+              "MANUAL"
+            ]
+          },
+          "attempt_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "next_retry_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Next eligible processing time while queued."
+          },
+          "deadline_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "selected_rider_id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "nullable": true,
+            "description": "Best rider profile from the successful search when the job is CANDIDATE_READY."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DispatchJobResponse": {
+        "type": "object",
+        "required": [
+          "job"
+        ],
+        "properties": {
+          "job": {
+            "$ref": "#/components/schemas/DispatchJob"
+          }
+        }
+      },
+      "DispatchJobList": {
+        "type": "object",
+        "required": [
+          "count",
+          "page",
+          "page_size",
+          "results"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DispatchJob"
+            }
+          }
+        }
+      },
+      "DispatchAttempt": {
+        "type": "object",
+        "required": [
+          "id",
+          "attempt_number",
+          "search_radius_km",
+          "candidates_found",
+          "selected_rider_id",
+          "outcome",
+          "failure_reason",
+          "started_at",
+          "completed_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "attempt_number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "search_radius_km": {
+            "type": "number",
+            "minimum": 0,
+            "exclusiveMinimum": true,
+            "nullable": true
+          },
+          "candidates_found": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "selected_rider_id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "nullable": true,
+            "description": "Best rider profile from this attempt."
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "RUNNING",
+              "CANDIDATE_READY",
+              "NO_CANDIDATES",
+              "ROUTING_UNAVAILABLE",
+              "OUTSIDE_SERVICE_AREA",
+              "LEASE_EXPIRED",
+              "DEADLINE_REACHED",
+              "CANCELLED",
+              "ERROR"
+            ]
+          },
+          "failure_reason": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "Empty when the attempt has no failure reason."
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "completed_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "DispatchAttemptList": {
+        "type": "object",
+        "required": [
+          "count",
+          "page",
+          "page_size",
+          "results"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DispatchAttempt"
+            }
+          }
+        }
+      },
+      "DispatchRetryRequest": {
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "Reason for restarting dispatch."
+          }
+        },
+        "additionalProperties": false
+      },
+      "DispatchJobDetailResponse": {
+        "type": "object",
+        "required": [
+          "job",
+          "last_intervention"
+        ],
+        "properties": {
+          "job": {
+            "$ref": "#/components/schemas/DispatchJob"
+          },
+          "last_intervention": {
+            "type": "object",
+            "nullable": true,
+            "description": "Most recent dispatcher restart for this job.",
+            "required": [
+              "actor_id",
+              "reason",
+              "created_at"
+            ],
+            "properties": {
+              "actor_id": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 1
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "created_at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        }
+      },
+      "LatitudeInput": {
+        "anyOf": [
+          {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          },
+          {
+            "type": "string",
+            "pattern": "^[+-]?[0-9]+(?:\\.[0-9]{1,6})?$"
+          }
+        ],
+        "description": "A number or decimal string between -90 and 90 inclusive with at most six decimal places."
+      },
+      "LongitudeInput": {
+        "anyOf": [
+          {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          },
+          {
+            "type": "string",
+            "pattern": "^[+-]?[0-9]+(?:\\.[0-9]{1,6})?$"
+          }
+        ],
+        "description": "A number or decimal string between -180 and 180 inclusive with at most six decimal places."
       }
     },
     "responses": {
@@ -2585,6 +3045,52 @@
             }
           }
         }
+      },
+      "DispatchJobNotFound": {
+        "description": "Dispatch job not found.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "InvalidDispatchRetry": {
+        "description": "Invalid JSON or missing or invalid reason.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "DispatchRetryForbidden": {
+        "description": "The dispatcher role and a valid CSRF token are required.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "DispatchRetryConflict": {
+        "description": "Only escalated jobs for placed deliveries can be retried.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            },
+            "example": {
+              "error": {
+                "code": "dispatch_conflict",
+                "message": "Only escalated jobs for placed deliveries can be retried."
+              }
+            }
+          }
+        }
       }
     },
     "parameters": {
@@ -2690,6 +3196,25 @@
           "minimum": 1
         },
         "description": "Delivery identifier, available as delivery.id on a dispatch order."
+      },
+      "DispatchJobId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "Dispatch job identifier from the jobs list.",
+        "schema": {
+          "type": "integer",
+          "format": "int64",
+          "minimum": 1
+        }
+      },
+      "DispatchJobStatusFilter": {
+        "name": "status",
+        "in": "query",
+        "description": "Filter by dispatch job status.",
+        "schema": {
+          "$ref": "#/components/schemas/DispatchJobStatus"
+        }
       }
     }
   }

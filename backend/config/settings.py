@@ -208,3 +208,22 @@ if (
     or TRACKPULSE_OSM_REQUEST_TIMEOUT_SECONDS <= 0
 ):
     raise ImproperlyConfigured("TrackPulse geospatial limits must be positive.")
+
+
+# The dispatch worker uses database timestamps for delayed work and crash recovery.
+try:
+    TRACKPULSE_DISPATCH_RETRY_SECONDS = int(os.getenv("TRACKPULSE_DISPATCH_RETRY_SECONDS", "15"))
+    TRACKPULSE_DISPATCH_DEADLINE_SECONDS = int(os.getenv("TRACKPULSE_DISPATCH_DEADLINE_SECONDS", "120"))
+    TRACKPULSE_DISPATCH_LEASE_SECONDS = int(os.getenv("TRACKPULSE_DISPATCH_LEASE_SECONDS", "60"))
+    TRACKPULSE_DISPATCH_POLL_SECONDS = float(os.getenv("TRACKPULSE_DISPATCH_POLL_SECONDS", "1"))
+except ValueError as exc:
+    raise ImproperlyConfigured("TrackPulse dispatch timing settings are invalid.") from exc
+
+if (
+    TRACKPULSE_DISPATCH_RETRY_SECONDS <= 0
+    or TRACKPULSE_DISPATCH_DEADLINE_SECONDS <= 0
+    or TRACKPULSE_DISPATCH_LEASE_SECONDS <= 0
+    or not isfinite(TRACKPULSE_DISPATCH_POLL_SECONDS)
+    or TRACKPULSE_DISPATCH_POLL_SECONDS <= 0
+):
+    raise ImproperlyConfigured("TrackPulse dispatch timings must be positive.")

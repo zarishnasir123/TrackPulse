@@ -51,16 +51,16 @@ class GeospatialDispatchTests(TestCase):
         return Client(enforce_csrf_checks=True, HTTP_AUTHORIZATION=f"Bearer {pair.access_token}")
 
     def preview(self, client, payload=COORDINATES):
-        csrf = client.get(reverse("auth-csrf")).json()["csrf_token"]
+        csrf = client.get(reverse("accounts:csrf")).json()["csrf_token"]
         return client.post(
-            reverse("dispatch-route-preview"),
+            reverse("dispatch:route-preview"),
             payload,
             content_type="application/json",
             HTTP_X_CSRFTOKEN=csrf,
         )
 
     def test_routes_require_dispatcher_role(self):
-        candidates = reverse("dispatch-delivery-candidates", args=[self.delivery_id])
+        candidates = reverse("dispatch:delivery-candidates", args=[self.delivery_id])
         anonymous = Client(enforce_csrf_checks=True)
         self.assertEqual(anonymous.get(candidates).status_code, 401)
         self.assertEqual(self.preview(anonymous).status_code, 401)
@@ -73,7 +73,7 @@ class GeospatialDispatchTests(TestCase):
     @patch("dispatch.views.RoutingService")
     def test_preview_returns_route_and_requires_csrf(self, service):
         client = self.client_for(self.dispatcher)
-        incomplete = client.post(reverse("dispatch-route-preview"), COORDINATES, content_type="application/json")
+        incomplete = client.post(reverse("dispatch:route-preview"), COORDINATES, content_type="application/json")
         self.assertEqual(incomplete.status_code, 403)
         service.assert_not_called()
 
@@ -109,7 +109,7 @@ class GeospatialDispatchTests(TestCase):
     def test_candidates_use_delivery_pickup_and_report_empty_results(self, service):
         service.return_value.rank_for_pickup.return_value = {"search_radius_km": None, "candidates": []}
         client = self.client_for(self.dispatcher)
-        response = client.get(reverse("dispatch-delivery-candidates", args=[self.delivery_id]))
+        response = client.get(reverse("dispatch:delivery-candidates", args=[self.delivery_id]))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {
             "delivery_id": self.delivery_id, "search_radius_km": None, "candidates": [],
@@ -119,7 +119,7 @@ class GeospatialDispatchTests(TestCase):
     @patch("dispatch.views.RiderRankingService")
     def test_unknown_delivery_returns_404_without_loading_graph(self, service):
         client = self.client_for(self.dispatcher)
-        response = client.get(reverse("dispatch-delivery-candidates", args=[self.delivery_id + 1]))
+        response = client.get(reverse("dispatch:delivery-candidates", args=[self.delivery_id + 1]))
         self.assertEqual(response.status_code, 404)
         self.assertEqual(response.json()["error"]["code"], "resource_not_found")
         service.assert_not_called()
@@ -127,7 +127,7 @@ class GeospatialDispatchTests(TestCase):
     @patch("dispatch.views.RiderRankingService")
     def test_candidates_handle_missing_graph_and_outside_pickup(self, service):
         client = self.client_for(self.dispatcher)
-        url = reverse("dispatch-delivery-candidates", args=[self.delivery_id])
+        url = reverse("dispatch:delivery-candidates", args=[self.delivery_id])
         for exception, status, code in (
             (GraphUnavailable, 503, "road_graph_unavailable"),
             (OutsideServiceArea, 400, "outside_service_area"),

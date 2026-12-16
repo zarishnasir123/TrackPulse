@@ -42,7 +42,7 @@ class DispatcherMonitoringTests(TestCase):
         return Client(enforce_csrf_checks=True, HTTP_AUTHORIZATION=f"Bearer {pair.access_token}")
 
     def create_order(self, client):
-        csrf = client.get(reverse("auth-csrf")).json()["csrf_token"]
+        csrf = client.get(reverse("accounts:csrf")).json()["csrf_token"]
         response = client.post(
             "/api/orders/",
             ORDER_DATA,
@@ -55,7 +55,7 @@ class DispatcherMonitoringTests(TestCase):
     def test_monitoring_requires_bearer_and_dispatch_or_admin_role(self):
         customer = self.client_for(self.customer)
         admin = self.client_for(self.admin)
-        for name in ("dispatch-orders", "dispatch-riders"):
+        for name in ("dispatch:orders", "dispatch:riders"):
             with self.subTest(name=name):
                 url = reverse(name)
                 self.assertEqual(self.client.get(url).status_code, 401)
@@ -67,12 +67,12 @@ class DispatcherMonitoringTests(TestCase):
         first = self.create_order(customer)
         second = self.create_order(self.client_for(self.other_customer))
         cancelled = self.create_order(customer)
-        csrf = customer.get(reverse("auth-csrf")).json()["csrf_token"]
+        csrf = customer.get(reverse("accounts:csrf")).json()["csrf_token"]
         response = customer.post(f"/api/orders/{cancelled}/cancel/", HTTP_X_CSRFTOKEN=csrf)
         self.assertEqual(response.status_code, 200)
 
         dispatcher = self.client_for(self.dispatcher)
-        url = reverse("dispatch-orders")
+        url = reverse("dispatch:orders")
         pending = dispatcher.get(url, {"page_size": 1}).json()
         self.assertEqual(pending["count"], 2)
         self.assertEqual(pending["page"], 1)
@@ -97,7 +97,7 @@ class DispatcherMonitoringTests(TestCase):
         User.objects.filter(pk=former.pk).update(role=User.Role.CUSTOMER)
 
         dispatcher = self.client_for(self.dispatcher)
-        url = reverse("dispatch-riders")
+        url = reverse("dispatch:riders")
         first_page = dispatcher.get(url, {"page_size": 1, "page": 1}).json()
         second_page = dispatcher.get(url, {"page_size": 1, "page": 2}).json()
         self.assertEqual(first_page["count"], 2)
@@ -114,11 +114,11 @@ class DispatcherMonitoringTests(TestCase):
     def test_invalid_filters_and_pagination_return_field_errors(self):
         dispatcher = self.client_for(self.dispatcher)
         for name, query, field in (
-            ("dispatch-orders", {"status": "UNKNOWN"}, "status"),
-            ("dispatch-orders", {"customer_id": "-1"}, "customer_id"),
-            ("dispatch-orders", {"page": "0"}, "page"),
-            ("dispatch-riders", {"is_online": "maybe"}, "is_online"),
-            ("dispatch-riders", {"page_size": "101"}, "page_size"),
+            ("dispatch:orders", {"status": "UNKNOWN"}, "status"),
+            ("dispatch:orders", {"customer_id": "-1"}, "customer_id"),
+            ("dispatch:orders", {"page": "0"}, "page"),
+            ("dispatch:riders", {"is_online": "maybe"}, "is_online"),
+            ("dispatch:riders", {"page_size": "101"}, "page_size"),
         ):
             with self.subTest(name=name, field=field):
                 response = dispatcher.get(reverse(name), query)

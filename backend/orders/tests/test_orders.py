@@ -42,11 +42,11 @@ class OrderAPITests(TestCase):
 
     def setUp(self):
         self.client = new_client()
-        self.order_list = reverse("orders")
+        self.order_list = reverse("orders:orders")
         self.access_token = self.login(self.customer)
 
     def login(self, user):
-        response = post_json(self.client, reverse("auth-login"), {"email": user.email, "password": PASSWORD})
+        response = post_json(self.client, reverse("accounts:login"), {"email": user.email, "password": PASSWORD})
         self.assertEqual(response.status_code, 200)
         return response.json()["access_token"]
 
@@ -71,7 +71,7 @@ class OrderAPITests(TestCase):
         self.assertIsNone(initial.previous_status)
         self.assertEqual(initial.new_status, Delivery.Status.PLACED)
 
-        detail = get_api(self.client, reverse("order-details", args=(order.pk,)), self.access_token)
+        detail = get_api(self.client, reverse("orders:detail", args=(order.pk,)), self.access_token)
         self.assertEqual(detail.status_code, 200)
         history = detail.json()["order"]["delivery"]["status_history"]
         self.assertEqual(len(history), 1)
@@ -129,10 +129,10 @@ class OrderAPITests(TestCase):
         self.assertEqual(response.json()["count"], 1)
         self.assertEqual([row["id"] for row in response.json()["results"]], [own.pk])
 
-        detail = get_api(self.client, reverse("order-details", args=(foreign.pk,)), self.access_token)
+        detail = get_api(self.client, reverse("orders:detail", args=(foreign.pk,)), self.access_token)
         self.assertEqual(detail.status_code, 404)
         cancelled = post_json(
-            self.client, reverse("order-cancel", args=(foreign.pk,)), "", self.access_token,
+            self.client, reverse("orders:cancel", args=(foreign.pk,)), "", self.access_token,
         )
         self.assertEqual(cancelled.status_code, 404)
         self.assertEqual(cancelled.json()["error"]["code"], "resource_not_found")
@@ -163,7 +163,7 @@ class OrderAPITests(TestCase):
 
     def test_cancel_placed_order_sets_timestamp_and_records_transition_once(self):
         order = create_order(self.customer, ORDER_DATA)
-        url = reverse("order-cancel", args=(order.pk,))
+        url = reverse("orders:cancel", args=(order.pk,))
 
         response = post_json(self.client, url, "", self.access_token)
         self.assertEqual(response.status_code, 200)
@@ -185,7 +185,7 @@ class OrderAPITests(TestCase):
                 order = create_order(self.customer, ORDER_DATA)
                 Delivery.objects.filter(order=order).update(status=status, assigned_at=timezone.now())
                 response = post_json(
-                    self.client, reverse("order-cancel", args=(order.pk,)), "", self.access_token,
+                    self.client, reverse("orders:cancel", args=(order.pk,)), "", self.access_token,
                 )
                 self.assertEqual(response.status_code, 409)
                 self.assertEqual(response.json()["error"]["code"], "order_not_cancellable")

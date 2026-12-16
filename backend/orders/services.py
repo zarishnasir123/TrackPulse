@@ -1,6 +1,8 @@
 from django.db import transaction
 from django.utils import timezone
 
+from dispatch.services import cancel_delivery_dispatch, enqueue_delivery
+
 from .models import Delivery, DeliveryStatusHistory, Order
 from .selectors import orders_with_delivery
 
@@ -14,6 +16,7 @@ def create_order(customer, data):
     order = Order.objects.create(customer=customer, **data)
     delivery = Delivery.objects.create(order=order, status=Delivery.Status.PLACED)
     DeliveryStatusHistory.objects.create(delivery=delivery, new_status=delivery.status, actor=customer)
+    enqueue_delivery(delivery, now=delivery.created_at)
     return order
 
 
@@ -44,6 +47,7 @@ def cancel_order(customer, order_id):
     delivery.status = Delivery.Status.CANCELLED
     delivery.cancelled_at = timezone.now()
     delivery.save(update_fields=("status", "cancelled_at"))
+    cancel_delivery_dispatch(delivery)
     DeliveryStatusHistory.objects.create(
         delivery=delivery,
         previous_status=previous_status,

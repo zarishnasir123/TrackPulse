@@ -9,7 +9,10 @@ from orders.selectors import orders_with_delivery, serialize_order
 from tracking.routing import GraphUnavailable, OutsideServiceArea, RouteNotFound, RoutingService
 from tracking.selectors import riders_with_latest_location, serialize_rider
 
+from .models import DispatchJob
 from .rider_search import RiderRankingService
+from .selectors import dispatch_jobs, serialize_attempt, serialize_job
+from .services import DispatchConflict, retry_dispatch_job
 
 
 class DispatchOrderFilters(forms.Form):
@@ -66,7 +69,6 @@ def riders(request):
     return paginate(request, queryset, serialize_rider)
 
 
-
 class RoutePreviewForm(forms.Form):
     origin_latitude = forms.DecimalField(min_value=-90, max_value=90, max_digits=9, decimal_places=6)
     origin_longitude = forms.DecimalField(min_value=-180, max_value=180, max_digits=9, decimal_places=6)
@@ -111,3 +113,73 @@ def route_preview(request):
     except (OutsideServiceArea, RouteNotFound, GraphUnavailable) as exc:
         return _geospatial_error(exc)
     return JsonResponse(route.as_dict())
+
+
+class DispatchJobFilters(forms.Form):
+    status = forms.ChoiceField(choices=DispatchJob.Status.choices, required=False)
+
+
+class DispatchRetryForm(forms.Form):
+    reason = forms.CharField(max_length=500)
+
+
+def _job_not_found():
+    return error_response("resource_not_found", "Dispatch job not found.", status=404)
+
+
+@api_methods("GET")
+@require_roles(User.Role.DISPATCHER)
+def jobs(request):
+    filters, error = validate_form(DispatchJobFilters(request.GET))
+    if error is not None:
+        return error
+    queryset = dispatch_jobs()
+    if filters["status"]:
+        queryset = queryset.filter(status=filters["status"])
+    return paginate(request, queryset, serialize_job)
+
+
+@api_methods("GET")
+@require_roles(User.Role.DISPATCHER)
+def job_detail(request, job_id):
+    try:
+        job = dispatch_jobs().get(pk=job_id)
+    except DispatchJob.DoesNotExist:
+        return _job_not_found()
+    last_intervention = job.interventions.values("actor_id", "reason", "created_at").first()
+    return JsonResponse({"job": serialize_job(job), "last_intervention": last_intervention})
+
+
+@api_methods("GET")
+@require_roles(User.Role.DISPATCHER)
+def job_attempts(request, job_id):
+    try:
+        job = DispatchJob.objects.only("id").get(pk=job_id)
+    except DispatchJob.DoesNotExist:
+        return _job_not_found()
+    attempts = job.attempts.order_by("attempt_number")
+    return paginate(request, attempts, serialize_attempt)
+
+
+@api_methods("GET")
+@require_roles(User.Role.DISPATCHER)
+def escalated_jobs(request):
+    queryset = dispatch_jobs().filter(status=DispatchJob.Status.ESCALATED)
+    return paginate(request, queryset, serialize_job)
+
+
+@api_methods("POST")
+@require_roles(User.Role.DISPATCHER)
+def retry_job(request, job_id):
+    data, error = form_data(request, DispatchRetryForm)
+    if error is not None:
+        return error
+    try:
+        job = retry_dispatch_job(job_id, actor=request.user, reason=data["reason"])
+    except DispatchJob.DoesNotExist:
+        return _job_not_found()
+    except DispatchConflict:
+        return error_response(
+            "dispatch_conflict", "Only escalated jobs for placed deliveries can be retried.", status=409
+        )
+    return JsonResponse({"job": serialize_job(job)})

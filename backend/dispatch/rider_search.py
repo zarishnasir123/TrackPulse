@@ -20,18 +20,23 @@ class NearbyRider:
     geographic_distance_km: float
 
 
+def eligible_locations(now):
+    freshness = timedelta(seconds=settings.TRACKPULSE_GPS_FRESHNESS_SECONDS)
+    return LatestRiderLocation.objects.filter(
+        rider__user__is_active=True,
+        rider__user__role=User.Role.RIDER,
+        rider__is_online=True,
+        rider__availability_status=RiderProfile.AvailabilityStatus.AVAILABLE,
+        recorded_at__range=(now - freshness, now),
+    )
+
+
 class RiderSearchService:
     def shortlist(self, pickup, *, now=None):
         now = timezone.now() if now is None else now
-        freshness = timedelta(seconds=settings.TRACKPULSE_GPS_FRESHNESS_SECONDS)
         max_radius_km = max(settings.TRACKPULSE_SEARCH_RADII_KM)
         bounds = GeoDistanceService.bounding_box(pickup, max_radius_km)
-        locations = LatestRiderLocation.objects.filter(
-            rider__user__is_active=True,
-            rider__user__role=User.Role.RIDER,
-            rider__is_online=True,
-            rider__availability_status=RiderProfile.AvailabilityStatus.AVAILABLE,
-            recorded_at__range=(now - freshness, now),
+        locations = eligible_locations(now).filter(
             latitude__range=(bounds.min_latitude, bounds.max_latitude),
         )
         if bounds.longitude_ranges:
