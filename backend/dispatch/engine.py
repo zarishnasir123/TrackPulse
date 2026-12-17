@@ -25,7 +25,8 @@ logger = logging.getLogger(__name__)
 class SearchResult:
     outcome: DispatchAttempt.Outcome
     radius_km: float | None = None
-    rider_ids: tuple[int, ...] = ()
+    candidates: tuple[dict, ...] = ()
+    search_history: tuple[dict, ...] = ()
     reason: str = ""
 
 
@@ -49,7 +50,7 @@ class DispatchEngine:
 
     def _search(self, claim):
         try:
-            ranked = self.ranker.rank_for_pickup(claim.pickup)
+            ranked = self.ranker.rank_for_pickup(claim.pickup, include_search_history=True)
         except OutsideServiceArea:
             return SearchResult(
                 DispatchAttempt.Outcome.OUTSIDE_SERVICE_AREA, reason="pickup_outside_service_area"
@@ -62,14 +63,19 @@ class DispatchEngine:
             logger.error("Dispatch search failed for job %s (%s).", claim.job_id, type(exc).__name__)
             return SearchResult(DispatchAttempt.Outcome.ERROR, reason="dispatch_search_failed")
 
-        rider_ids = tuple(candidate["rider_id"] for candidate in ranked["candidates"])
-        if rider_ids:
+        candidates = tuple(ranked["candidates"])
+        search_history = tuple(ranked["search_history"])
+        if candidates:
             return SearchResult(
-                DispatchAttempt.Outcome.CANDIDATE_READY, ranked["search_radius_km"], rider_ids
+                DispatchAttempt.Outcome.CANDIDATE_READY,
+                ranked["search_radius_km"],
+                candidates=candidates,
+                search_history=search_history,
             )
         return SearchResult(
             DispatchAttempt.Outcome.NO_CANDIDATES,
-            max(settings.TRACKPULSE_SEARCH_RADII_KM),
+            search_history[-1]["radius"],
+            search_history=search_history,
             reason="no_routable_candidates",
         )
 
@@ -86,9 +92,10 @@ class DispatchEngine:
             return False
 
         locked_riders = ()
-        if delivery.status == Delivery.Status.PLACED and result.rider_ids:
+        if delivery.status == Delivery.Status.PLACED and result.candidates:
+            rider_ids = [candidate["rider_id"] for candidate in result.candidates]
             locked_riders = tuple(
-                RiderProfile.objects.select_for_update().filter(pk__in=result.rider_ids)
+                RiderProfile.objects.select_for_update().filter(pk__in=rider_ids)
                 .order_by("pk").values_list("pk", flat=True)
             )
         now = timezone.now()
@@ -101,16 +108,18 @@ class DispatchEngine:
             escalate_expired_job(job, now=now)
             return True
 
-        selected_rider = _select_eligible_rider(claim.pickup, result, locked_riders, now=now)
+        selected = _select_eligible_candidate(claim.pickup, result, locked_riders, now=now)
         outcome = result.outcome
         reason = result.reason
-        if result.rider_ids and selected_rider is None:
+        if result.candidates and selected is None:
             outcome = DispatchAttempt.Outcome.NO_CANDIDATES
             reason = "ranked_riders_no_longer_eligible"
         updated_attempts = job.attempts.filter(pk=claim.attempt_id, outcome=DispatchAttempt.Outcome.RUNNING).update(
             search_radius_km=Decimal(str(result.radius_km)) if result.radius_km is not None else None,
-            candidates_found=len(result.rider_ids),
-            selected_rider_id=selected_rider,
+            candidates_found=len(result.candidates),
+            search_history=list(result.search_history),
+            selected_rider_id=selected["rider_id"] if selected is not None else None,
+            estimated_pickup_seconds=selected["estimated_duration_seconds"] if selected is not None else None,
             outcome=outcome,
             failure_reason=reason,
             completed_at=now,
@@ -118,7 +127,7 @@ class DispatchEngine:
         if updated_attempts != 1:
             return False
 
-        if selected_rider is not None:
+        if selected is not None:
             set_job_state(job, DispatchJob.Status.CANDIDATE_READY)
         elif outcome == DispatchAttempt.Outcome.OUTSIDE_SERVICE_AREA:
             set_job_state(job, DispatchJob.Status.ESCALATED)
@@ -128,7 +137,7 @@ class DispatchEngine:
         return True
 
 
-def _select_eligible_rider(pickup, result, locked_riders, *, now):
+def _select_eligible_candidate(pickup, result, locked_riders, *, now):
     if not locked_riders:
         return None
     locations = eligible_locations(now).filter(rider_id__in=locked_riders)
@@ -139,4 +148,4 @@ def _select_eligible_rider(pickup, result, locked_riders, *, now):
             pickup, (float(location.latitude), float(location.longitude))
         ) <= result.radius_km
     }
-    return next((rider_id for rider_id in result.rider_ids if rider_id in eligible), None)
+    return next((candidate for candidate in result.candidates if candidate["rider_id"] in eligible), None)

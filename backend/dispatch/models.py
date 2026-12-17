@@ -98,6 +98,7 @@ class DispatchAttempt(models.Model):
     attempt_number = models.PositiveIntegerField()
     search_radius_km = models.DecimalField(max_digits=15, decimal_places=6, null=True, blank=True)
     candidates_found = models.PositiveIntegerField(default=0)
+    search_history = models.JSONField(default=list, blank=True)
     selected_rider = models.ForeignKey(
         "accounts.RiderProfile",
         on_delete=models.PROTECT,
@@ -105,6 +106,7 @@ class DispatchAttempt(models.Model):
         null=True,
         blank=True,
     )
+    estimated_pickup_seconds = models.PositiveIntegerField(null=True, blank=True)
     outcome = models.CharField(max_length=20, choices=Outcome.choices, default=Outcome.RUNNING)
     failure_reason = models.CharField(max_length=255, blank=True)
     started_at = models.DateTimeField()
@@ -153,6 +155,13 @@ class DispatchAttempt(models.Model):
                 ),
                 name="dispatch_attempt_selection",
             ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(estimated_pickup_seconds__isnull=True)
+                    | models.Q(outcome="CANDIDATE_READY", selected_rider__isnull=False)
+                ),
+                name="dispatch_attempt_candidate_eta",
+            ),
         ]
 
     def __str__(self):
@@ -160,8 +169,18 @@ class DispatchAttempt(models.Model):
 
 
 class DispatchIntervention(models.Model):
+    class Action(models.TextChoices):
+        RETRY_REQUESTED = "dispatch.retry_requested", "Dispatch retry requested"
+
     dispatch_job = models.ForeignKey(DispatchJob, on_delete=models.CASCADE, related_name="interventions")
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="dispatch_interventions")
+    action = models.CharField(max_length=32, choices=Action.choices, default=Action.RETRY_REQUESTED)
+    previous_status = models.CharField(
+        max_length=20, choices=DispatchJob.Status.choices, default=DispatchJob.Status.ESCALATED
+    )
+    new_status = models.CharField(
+        max_length=20, choices=DispatchJob.Status.choices, default=DispatchJob.Status.PENDING
+    )
     reason = models.CharField(max_length=500)
     created_at = models.DateTimeField(auto_now_add=True)
 

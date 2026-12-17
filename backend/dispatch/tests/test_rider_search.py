@@ -171,10 +171,14 @@ class RiderRankingTests(SimpleTestCase):
             RouteNotFound("No route"), OutsideServiceArea("Outside"), self.route(120, 2300)
         ]
 
-        result = RiderRankingService(router).rank_for_pickup(PICKUP)
+        result = RiderRankingService(router).rank_for_pickup(PICKUP, include_search_history=True)
 
         self.assertEqual(result["search_radius_km"], 6)
         self.assertEqual([item["rider_id"] for item in result["candidates"]], [3])
+        self.assertEqual(result["search_history"], [
+            {"radius": 3, "candidates_found": 0}, {"radius": 6, "candidates_found": 1},
+        ])
+        self.assertEqual(router.route.call_count, 3)
 
     @patch.object(RiderSearchService, "shortlist", return_value=[])
     def test_returns_empty_results_when_no_rider_can_be_considered(self, _shortlist):

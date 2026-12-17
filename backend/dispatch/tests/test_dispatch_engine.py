@@ -29,7 +29,11 @@ ORDER_DATA = {
     "dropoff_latitude": "32.191000",
     "dropoff_longitude": "74.198000",
 }
-NO_CANDIDATES = {"search_radius_km": None, "candidates": []}
+NO_CANDIDATES = {
+    "search_radius_km": None,
+    "candidates": [],
+    "search_history": [{"radius": radius, "candidates_found": 0} for radius in (3, 6, 10)],
+}
 DISPATCH_TEST_SETTINGS = {
     "TRACKPULSE_DISPATCH_RETRY_SECONDS": 15,
     "TRACKPULSE_DISPATCH_DEADLINE_SECONDS": 120,
@@ -54,6 +58,7 @@ def available_rider(name, recorded_at):
 def ranked_riders(*riders):
     return {
         "search_radius_km": 3,
+        "search_history": [{"radius": 3, "candidates_found": len(riders)}],
         "candidates": [
             {
                 "rider_id": rider.pk,
@@ -148,6 +153,9 @@ class DispatchEngineTests(TestCase):
         self.assertEqual(attempt.search_radius_km, 3)
         self.assertEqual(attempt.candidates_found, 2)
         self.assertEqual(attempt.selected_rider, first)
+        self.assertEqual(attempt.estimated_pickup_seconds, 100)
+        self.assertEqual(attempt.search_history, [{"radius": 3, "candidates_found": 2}])
+        self.ranker.rank_for_pickup.assert_called_once_with(PICKUP, include_search_history=True)
         self.assertEqual(attempt.outcome, DispatchAttempt.Outcome.CANDIDATE_READY)
         self.assertEqual(attempt.completed_at, self.now)
         self.assertEqual(delivery.status, Delivery.Status.PLACED)
@@ -161,7 +169,10 @@ class DispatchEngineTests(TestCase):
         self.assertEqual(self.job.status, DispatchJob.Status.RETRY_SCHEDULED)
         self.assertEqual(self.job.next_retry_at, self.now + timedelta(seconds=15))
         self.assertEqual(self.job.attempts.get().outcome, DispatchAttempt.Outcome.NO_CANDIDATES)
-        self.assertEqual(self.job.attempts.get().search_radius_km, 10)
+        attempt = self.job.attempts.get()
+        self.assertEqual(attempt.search_radius_km, 10)
+        self.assertEqual(attempt.search_history, NO_CANDIDATES["search_history"])
+        self.assertIsNone(attempt.estimated_pickup_seconds)
 
         before_retry = self.now + timedelta(seconds=14)
         self.assertFalse(self.process_at(before_retry))
@@ -205,6 +216,9 @@ class DispatchEngineTests(TestCase):
         intervention = restarted.interventions.get()
         self.assertEqual(intervention.actor, dispatcher)
         self.assertEqual(intervention.reason, reason)
+        self.assertEqual(intervention.action, "dispatch.retry_requested")
+        self.assertEqual(intervention.previous_status, DispatchJob.Status.ESCALATED)
+        self.assertEqual(intervention.new_status, DispatchJob.Status.PENDING)
         self.assertIsNotNone(intervention.created_at)
         with self.assertRaises(DispatchConflict):
             retry_dispatch_job(self.job.pk, actor=dispatcher, reason=reason, now=cutoff)
@@ -243,7 +257,9 @@ class DispatchEngineTests(TestCase):
 
         self.job.refresh_from_db()
         self.assertEqual(self.job.status, DispatchJob.Status.CANDIDATE_READY)
-        self.assertEqual(self.job.attempts.get().selected_rider, fresh)
+        attempt = self.job.attempts.get()
+        self.assertEqual(attempt.selected_rider, fresh)
+        self.assertEqual(attempt.estimated_pickup_seconds, 101)
 
     def test_temporary_graph_failure_retries_without_recording_diagnostics(self):
         private_note = "Test diagnostic has an internal graph path"

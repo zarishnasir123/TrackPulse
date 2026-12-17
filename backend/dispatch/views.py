@@ -11,7 +11,7 @@ from tracking.selectors import riders_with_latest_location, serialize_rider
 
 from .models import DispatchJob
 from .rider_search import RiderRankingService
-from .selectors import dispatch_jobs, serialize_attempt, serialize_job
+from .selectors import dispatch_jobs, serialize_attempt, serialize_job, serialize_job_detail
 from .services import DispatchConflict, retry_dispatch_job
 
 
@@ -143,11 +143,10 @@ def jobs(request):
 @require_roles(User.Role.DISPATCHER)
 def job_detail(request, job_id):
     try:
-        job = dispatch_jobs().get(pk=job_id)
+        job = dispatch_jobs(include_rider_details=True).get(pk=job_id)
     except DispatchJob.DoesNotExist:
         return _job_not_found()
-    last_intervention = job.interventions.values("actor_id", "reason", "created_at").first()
-    return JsonResponse({"job": serialize_job(job), "last_intervention": last_intervention})
+    return JsonResponse(serialize_job_detail(job))
 
 
 @api_methods("GET")
@@ -182,4 +181,4 @@ def retry_job(request, job_id):
         return error_response(
             "dispatch_conflict", "Only escalated jobs for placed deliveries can be retried.", status=409
         )
-    return JsonResponse({"job": serialize_job(job)})
+    return JsonResponse({"job": serialize_job(job)}, status=202)

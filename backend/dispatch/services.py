@@ -82,7 +82,10 @@ def retry_dispatch_job(job_id, *, actor, reason, now=None):
     now = timezone.now() if now is None else now
     job.mode = DispatchJob.Mode.AUTOMATIC
     job.deadline_at = now + timedelta(seconds=settings.TRACKPULSE_DISPATCH_DEADLINE_SECONDS)
+    previous_status = job.status
     set_job_state(job, DispatchJob.Status.PENDING, next_retry_at=now)
-    DispatchIntervention.objects.create(dispatch_job=job, actor=actor, reason=reason)
+    DispatchIntervention.objects.create(
+        dispatch_job=job, actor=actor, reason=reason, previous_status=previous_status, new_status=job.status
+    )
     job.delivery = delivery
     return job

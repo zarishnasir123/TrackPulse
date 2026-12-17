@@ -29,6 +29,7 @@ class DispatchJobApiTests(TestCase):
         cls.dispatcher = cls.create_user("dispatcher", User.Role.DISPATCHER)
         cls.admin = cls.create_user("admin", User.Role.ADMIN)
         cls.customer = cls.create_user("customer", User.Role.CUSTOMER)
+        cls.rider_user = cls.create_user("rider", User.Role.RIDER)
         cls.job = create_order(cls.customer, ORDER_DATA).delivery.dispatch_job
 
     @staticmethod
@@ -60,7 +61,8 @@ class DispatchJobApiTests(TestCase):
     def test_access_requires_a_dispatcher_and_retry_requires_csrf(self):
         no_auth = Client(enforce_csrf_checks=True)
         for client, expected in (
-            (no_auth, 401), (self.client_for(self.admin), 403), (self.client_for(self.customer), 403),
+            (no_auth, 401), (self.client_for(self.admin), 403),
+            (self.client_for(self.customer), 403), (self.client_for(self.rider_user), 403),
         ):
             with self.subTest(expected=expected):
                 for url in (
@@ -101,10 +103,15 @@ class DispatchJobApiTests(TestCase):
 
     def test_job_details_and_attempt_history_expose_selected_rider(self):
         now = timezone.now()
-        rider = RiderProfile.objects.create(user=self.create_user("rider", User.Role.RIDER))
+        rider = RiderProfile.objects.create(user=self.rider_user)
+        search_history = [
+            {"radius": 3, "candidates_found": 0},
+            {"radius": 6, "candidates_found": 2},
+        ]
         DispatchAttempt.objects.create(
             dispatch_job=self.job, attempt_number=2, outcome=DispatchAttempt.Outcome.CANDIDATE_READY,
             started_at=now, completed_at=now, search_radius_km=6, candidates_found=2, selected_rider=rider,
+            estimated_pickup_seconds=421, search_history=search_history,
         )
         DispatchAttempt.objects.create(
             dispatch_job=self.job, attempt_number=1, outcome=DispatchAttempt.Outcome.NO_CANDIDATES,
@@ -121,6 +128,9 @@ class DispatchJobApiTests(TestCase):
         self.assertEqual(job["status"], "CANDIDATE_READY")
         self.assertEqual(job["delivery_status"], "PLACED")
         self.assertEqual(job["selected_rider_id"], rider.pk)
+        self.assertEqual(job["selected_rider"], {
+            "id": rider.pk, "name": self.rider_user.username, "estimated_pickup_minutes": 7.02,
+        })
         self.assertNotIn("claim_token", job)
         self.assertNotIn("lease_expires_at", job)
 
@@ -129,6 +139,26 @@ class DispatchJobApiTests(TestCase):
         self.assertEqual([attempt["attempt_number"] for attempt in history["results"]], [1, 2])
         self.assertEqual(history["results"][1]["selected_rider_id"], rider.pk)
         self.assertEqual(history["results"][1]["search_radius_km"], 6)
+        self.assertEqual(history["results"][1]["search_history"], search_history)
+        self.assertEqual(history["results"][0]["search_history"], [])
+
+    def test_job_detail_handles_no_candidate_and_an_older_candidate_without_eta(self):
+        client = self.client_for(self.dispatcher)
+        url = reverse("dispatch:job", args=[self.job.pk])
+        self.assertIsNone(client.get(url).json()["job"]["selected_rider"])
+
+        now = timezone.now()
+        rider = RiderProfile.objects.create(user=self.rider_user)
+        DispatchAttempt.objects.create(
+            dispatch_job=self.job, attempt_number=1, outcome=DispatchAttempt.Outcome.CANDIDATE_READY,
+            started_at=now, completed_at=now, search_radius_km=3, candidates_found=1, selected_rider=rider,
+        )
+        DispatchJob.objects.filter(pk=self.job.pk).update(
+            status=DispatchJob.Status.CANDIDATE_READY, attempt_count=1, next_retry_at=None
+        )
+        selected_rider = client.get(url).json()["job"]["selected_rider"]
+        self.assertEqual(selected_rider["id"], rider.pk)
+        self.assertIsNone(selected_rider["estimated_pickup_minutes"])
 
     def test_retry_validates_state_and_input_and_handles_missing_jobs(self):
         client = self.client_for(self.dispatcher)
@@ -166,7 +196,7 @@ class DispatchJobApiTests(TestCase):
         client = self.client_for(self.dispatcher)
 
         response = self.post_retry(client, self.job.pk, {"reason": "  A new rider is available.  "})
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.status_code, 202)
         job = response.json()["job"]
         self.assertEqual(job["status"], "PENDING")
         self.assertEqual(job["mode"], "AUTOMATIC")
@@ -181,7 +211,11 @@ class DispatchJobApiTests(TestCase):
         self.assertEqual(event.reason, "A new rider is available.")
         self.assertGreater(event.created_at, deadline)
         audit = client.get(reverse("dispatch:job", args=[self.job.pk])).json()["last_intervention"]
+        self.assertEqual(audit["dispatch_job_id"], self.job.pk)
         self.assertEqual(audit["actor_id"], self.dispatcher.pk)
+        self.assertEqual(audit["action"], "dispatch.retry_requested")
+        self.assertEqual(audit["previous_status"], "ESCALATED")
+        self.assertEqual(audit["new_status"], "PENDING")
         self.assertEqual(audit["reason"], event.reason)
         self.assertTrue(audit["created_at"])
         self.assertEqual(self.post_retry(client, self.job.pk).status_code, 409)
@@ -208,6 +242,8 @@ class DispatchJobDocumentationTests(SimpleTestCase):
                 expected_security = {"bearerAuth": []}
                 if method == "post":
                     expected_security["csrfToken"] = []
+                    self.assertIn("202", operation["responses"])
+                    self.assertNotIn("200", operation["responses"])
                     request_schema = operation["requestBody"]["content"]["application/json"]["schema"]
                     self.assertEqual(request_schema["$ref"], "#/components/schemas/DispatchRetryRequest")
                 self.assertEqual(operation["security"], [expected_security])

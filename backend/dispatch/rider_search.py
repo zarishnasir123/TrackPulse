@@ -68,7 +68,7 @@ class RiderRankingService:
     def __init__(self, router=None):
         self.router = router
 
-    def rank_for_pickup(self, pickup, *, now=None):
+    def rank_for_pickup(self, pickup, *, now=None, include_search_history=False):
         router = RoutingService() if self.router is None else self.router
         router.validate_location(pickup)
         shortlist = RiderSearchService().shortlist(pickup, now=now)
@@ -92,10 +92,19 @@ class RiderRankingService:
             ranked.append((rider, route))
 
         ranked.sort(key=self._ranking_key)
-        return {
+        result = {
             "search_radius_km": selected_radius,
             "candidates": [self._serialize_candidate(rider, route) for rider, route in ranked],
         }
+        if include_search_history:
+            # Earlier rings had no routable riders. Later rings were not searched.
+            last_radius = radii[-1] if selected_radius is None else selected_radius
+            result["search_history"] = [
+                {"radius": radius, "candidates_found": len(ranked) if radius == selected_radius else 0}
+                for radius in radii
+                if radius <= last_radius
+            ]
+        return result
 
     @staticmethod
     def _ranking_key(pair):

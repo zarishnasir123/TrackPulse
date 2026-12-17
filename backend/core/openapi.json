@@ -1256,7 +1256,7 @@
         ],
         "operationId": "getDispatchJob",
         "summary": "Get dispatch job",
-        "description": "Requires the DISPATCHER role. Returns dispatch status, delivery status, the selected rider when ready, and the most recent dispatcher restart with its actor, reason, and timestamp.",
+        "description": "Requires the DISPATCHER role. Returns dispatch and delivery status, the selected rider with their estimated pickup time when available, and the most recent dispatcher restart audit.",
         "security": [
           {
             "bearerAuth": []
@@ -1297,7 +1297,7 @@
         ],
         "operationId": "listDispatchAttempts",
         "summary": "List dispatch attempts",
-        "description": "Requires the DISPATCHER role. Returns search attempts in attempt-number order, including any running attempt.",
+        "description": "Requires the DISPATCHER role. Returns search attempts in attempt-number order, including any running attempt. Each completed search includes the examined radii and their candidate counts when recorded.",
         "security": [
           {
             "bearerAuth": []
@@ -1391,7 +1391,7 @@
         ],
         "operationId": "retryDispatchJob",
         "summary": "Restart automatic dispatch",
-        "description": "Requires the DISPATCHER role. Schedules the job for the worker with a new deadline. Existing attempts remain available. The acting dispatcher, reason, and timestamp are recorded.",
+        "description": "Requires the DISPATCHER role. Accepts a restart for background processing, sets a new deadline, and keeps previous search attempts. Records the acting dispatcher, status transition, reason, and timestamp.",
         "security": [
           {
             "bearerAuth": [],
@@ -1417,8 +1417,8 @@
           }
         },
         "responses": {
-          "200": {
-            "description": "The job has been requeued for processing.",
+          "202": {
+            "description": "The job has been accepted and requeued for background processing.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2612,6 +2612,7 @@
           "id",
           "attempt_number",
           "search_radius_km",
+          "search_history",
           "candidates_found",
           "selected_rider_id",
           "outcome",
@@ -2634,6 +2635,29 @@
             "minimum": 0,
             "exclusiveMinimum": true,
             "nullable": true
+          },
+          "search_history": {
+            "type": "array",
+            "description": "Ordered search radii and routable candidate counts. An empty list can indicate a running, interrupted, or older search without this history.",
+            "items": {
+              "type": "object",
+              "required": [
+                "radius",
+                "candidates_found"
+              ],
+              "properties": {
+                "radius": {
+                  "type": "number",
+                  "minimum": 0,
+                  "exclusiveMinimum": true,
+                  "description": "Search radius in kilometers."
+                },
+                "candidates_found": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
           },
           "candidates_found": {
             "type": "integer",
@@ -2729,22 +2753,82 @@
         ],
         "properties": {
           "job": {
-            "$ref": "#/components/schemas/DispatchJob"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DispatchJob"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "selected_rider"
+                ],
+                "properties": {
+                  "selected_rider": {
+                    "type": "object",
+                    "nullable": true,
+                    "description": "Selected rider on a candidate-ready job.",
+                    "required": [
+                      "id",
+                      "name",
+                      "estimated_pickup_minutes"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "integer",
+                        "format": "int64",
+                        "minimum": 1
+                      },
+                      "name": {
+                        "type": "string",
+                        "description": "The rider account's username."
+                      },
+                      "estimated_pickup_minutes": {
+                        "type": "number",
+                        "minimum": 0,
+                        "nullable": true,
+                        "description": "Estimated travel time to pickup captured by this search, if recorded."
+                      }
+                    }
+                  }
+                }
+              }
+            ]
           },
           "last_intervention": {
             "type": "object",
             "nullable": true,
             "description": "Most recent dispatcher restart for this job.",
             "required": [
+              "dispatch_job_id",
               "actor_id",
+              "action",
+              "previous_status",
+              "new_status",
               "reason",
               "created_at"
             ],
             "properties": {
+              "dispatch_job_id": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 1
+              },
               "actor_id": {
                 "type": "integer",
                 "format": "int64",
                 "minimum": 1
+              },
+              "action": {
+                "type": "string",
+                "enum": [
+                  "dispatch.retry_requested"
+                ]
+              },
+              "previous_status": {
+                "$ref": "#/components/schemas/DispatchJobStatus"
+              },
+              "new_status": {
+                "$ref": "#/components/schemas/DispatchJobStatus"
               },
               "reason": {
                 "type": "string",
