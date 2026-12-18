@@ -32,7 +32,7 @@ class DispatchJobApiTests(TestCase):
         cls.admin = cls.create_user("admin", User.Role.ADMIN)
         cls.customer = cls.create_user("customer", User.Role.CUSTOMER)
         cls.rider_user = cls.create_user("rider", User.Role.RIDER)
-        cls.job = create_order(cls.customer, ORDER_DATA).delivery.dispatch_job
+        cls.job = create_order(cls.customer, ORDER_DATA).delivery.dispatch_jobs.get()
 
     @staticmethod
     def create_user(username, role):
@@ -85,7 +85,7 @@ class DispatchJobApiTests(TestCase):
         self.assertFalse(self.job.interventions.exists())
 
     def test_job_filters_and_escalated_queue_are_paginated(self):
-        pending = create_order(self.customer, ORDER_DATA).delivery.dispatch_job
+        pending = create_order(self.customer, ORDER_DATA).delivery.dispatch_jobs.get()
         self.escalate_job()
         client = self.client_for(self.dispatcher)
         response = client.get(reverse("dispatch:jobs"), {"page_size": 1})

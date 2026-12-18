@@ -1,0 +1,68 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>Customer dashboard | TrackPulse</title>
+    <link rel="stylesheet" href="{% static 'tracking/rider_dashboard.css' %}">
+    <script defer src="{% static 'tracking/dashboard_requests.js' %}"></script>
+    <script defer src="{% static 'tracking/customer_dashboard.js' %}"></script>
+</head>
+<body>
+    <main class="dashboard" id="customer-dashboard"
+          data-csrf-url="{% url 'accounts:csrf' %}"
+          data-login-url="{% url 'accounts:login' %}"
+          data-refresh-url="{% url 'accounts:refresh' %}"
+          data-me-url="{% url 'accounts:me' %}"
+          data-logout-url="{% url 'accounts:logout' %}"
+          data-orders-url="{% url 'orders:orders' %}"
+          data-cancel-url="{% url 'customer-deliveries:cancel' delivery_id=0 %}"
+          data-verification-url="{% url 'customer-deliveries:generate-verification' delivery_id=0 %}">
+        <header class="dashboard-header">
+            <div>
+                <div class="brand">TrackPulse</div>
+                <h1>Customer dashboard</h1>
+            </div>
+            <div class="session-controls">
+                <p class="connection" id="customer-connection" role="status">Checking session</p>
+                <button class="button button-secondary" id="customer-sign-out" type="button" hidden>Sign out</button>
+            </div>
+        </header>
+
+        <noscript><p class="feedback">Enable JavaScript to manage your deliveries.</p></noscript>
+        <p class="offer-feedback" id="customer-feedback" role="status"></p>
+        <form class="panel sign-in" id="customer-sign-in" method="post" aria-labelledby="customer-sign-in-heading" hidden>
+            <h2 id="customer-sign-in-heading">Sign in as a customer</h2>
+            <div class="field">
+                <label for="customer-email">Email</label>
+                <input id="customer-email" name="email" type="email" autocomplete="username" maxlength="254" required>
+            </div>
+            <div class="field">
+                <label for="customer-password">Password</label>
+                <input id="customer-password" name="password" type="password" autocomplete="current-password" required>
+            </div>
+            <button class="button button-primary" type="submit">Sign in</button>
+        </form>
+
+        <section class="panel" id="customer-verification" aria-labelledby="customer-verification-heading" hidden>
+            <h2 id="customer-verification-heading" tabindex="-1">Delivery verification</h2>
+            <p class="verification-code" id="customer-verification-code" aria-label="Delivery code"></p>
+            <p>Share this code with your rider at handover.</p>
+            <p class="metric-label">Expires at <time id="customer-verification-expiry"></time></p>
+        </section>
+
+        <section id="customer-deliveries" aria-labelledby="customer-deliveries-heading" hidden>
+            <h2 id="customer-deliveries-heading" class="customer-section-heading">Your deliveries</h2>
+            <p class="panel empty-state" id="customer-empty" hidden>You have no deliveries yet.</p>
+            <div class="customer-orders" id="customer-orders"></div>
+            <nav class="offer-buttons customer-pagination" id="customer-pagination" aria-label="Delivery pages" hidden>
+                <button class="button button-secondary" id="customer-previous-page" type="button">Previous</button>
+                <span class="metric-label" id="customer-page-number"></span>
+                <button class="button button-secondary" id="customer-next-page" type="button">Next</button>
+            </nav>
+        </section>
+    </main>
+</body>
+</html>

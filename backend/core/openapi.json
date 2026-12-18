@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "TrackPulse API",
-    "version": "0.10.0",
-    "description": "TrackPulse uses 15-minute JWT access tokens and a rotating HttpOnly refresh cookie. A login starts a refresh session with a fixed seven-day lifetime.\n\n**Try it out**\n\n1. Register a customer using a new username and email address.\n\n2. Log in with that email and password. Swagger keeps the access token in the current page and sends it on protected requests.\n\n3. Run **Get the current user**. Run **Refresh access** when you need a new access token. Wait for one refresh to finish before sending another. Every successful refresh replaces the cookie. Reuse of a consumed refresh token revokes that session.\n\n4. Test **List sessions**, **Log out**, or **Log out everywhere** to observe how revoking a session affects access.\n\n**Using another client**\n\nKeep cookies between requests. Call GET /api/auth/csrf/ and send the masked token as **X-CSRFToken** with its corresponding cookie on unsafe requests. Send **Authorization: Bearer <access_token>** on protected operations. Send the refresh cookie to **Refresh access**. Swagger obtains the CSRF token and sends the cookies automatically.\n\n**Orders, riders, and dispatch**\n\nUse a customer account to place or track its own orders. Sign in with a rider account to update a profile, availability, or location. Sign in as a dispatcher or admin to read the monitoring lists. Swagger applies the current access token and obtains a CSRF token on supported write operations.\n\n**Candidate ranking and route preview**\n\nUse a dispatcher account to rank nearby riders or preview a driving route. Requests use a prepared local road graph. Estimated travel times come from road lengths and estimated speeds. Road data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database License.\n\n**Gujranwala demo**\n\nCreate an order as a customer and note its delivery.id. As a rider, go online and execute Submit my location using the supplied coordinates. As a dispatcher, run Rank rider candidates for pickup with the delivery ID. Preview a driving route uses the same rider position and pickup. Submit a fresh rider location if the current reading is stale. If you use a road graph for another city, choose coordinates inside its service area.\n\n**Automatic dispatch**\n\nFor the local assignment demo, set TRACKPULSE_ENABLE_DISPATCH_OFFERS=True in backend/.env. Run the Django application and the two workers in separate terminals from backend/:\n\n- python manage.py runserver\n- python manage.py run_dispatch_worker\n- python manage.py run_offer_expiry_worker\n\nUse a customer account to create an order and an online rider account with a fresh GPS sample to retrieve and respond to the offer. The dispatch worker searches and reserves a rider, then releases its job claim while the offer is pending. Acceptance assigns the delivery; rejection or expiry frees the reservation and can trigger another search before the dispatch deadline. Customers can see their assigned rider’s profile ID on their order. Dispatchers can inspect the current rider, the latest offer, search attempts, and escalated jobs, and can restart an escalated search with an audit reason."
+    "version": "0.11.0",
+    "description": "TrackPulse uses 15-minute JWT access tokens and a rotating HttpOnly refresh cookie. A login starts a refresh session with a fixed seven-day lifetime.\n\n**Try it out**\n\n1. Register a customer using a new username and email address.\n\n2. Log in with that email and password. Swagger keeps the access token in the current page and sends it on protected requests.\n\n3. Run **Get the current user**. Run **Refresh access** when you need a new access token. Wait for one refresh to finish before sending another. Every successful refresh replaces the cookie. Reuse of a consumed refresh token revokes that session.\n\n4. Test **List sessions**, **Log out**, or **Log out everywhere** to observe how revoking a session affects access.\n\n**Using another client**\n\nKeep cookies between requests. Call GET /api/auth/csrf/ and send the masked token as **X-CSRFToken** with its corresponding cookie on unsafe requests. Send **Authorization: Bearer <access_token>** on protected operations. Send the refresh cookie to **Refresh access**. Swagger obtains the CSRF token and sends the cookies automatically.\n\n**Orders, riders, and dispatch**\n\nUse a customer account to place or track its own orders. Sign in with a rider account to update a profile, availability, or location. Sign in as a dispatcher or admin to read the monitoring lists. Swagger applies the current access token and obtains a CSRF token on supported write operations.\n\n**Candidate ranking and route preview**\n\nUse a dispatcher account to rank nearby riders or preview a driving route. Requests use a prepared local road graph. Estimated travel times come from road lengths and estimated speeds. Road data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database License.\n\n**Gujranwala demo**\n\nCreate an order as a customer and note its delivery.id. As a rider, go online and execute Submit my location using the supplied coordinates. As a dispatcher, run Rank rider candidates for pickup with the delivery ID. Preview a driving route uses the same rider position and pickup. Submit a fresh rider location if the current reading is stale. If you use a road graph for another city, choose coordinates inside its service area.\n\n**Automatic dispatch**\n\nFor the local assignment demo, set TRACKPULSE_ENABLE_DISPATCH_OFFERS=True in backend/.env. Run the Django application and the two workers in separate terminals from backend/:\n\n- python manage.py runserver\n- python manage.py run_dispatch_worker\n- python manage.py run_offer_expiry_worker\n\nUse a customer account to create an order and an online rider account with a fresh GPS sample to retrieve and respond to the offer. The dispatch worker searches and reserves a rider, then releases its job claim while the offer is pending. Acceptance assigns the delivery; rejection or expiry frees the reservation and can trigger another search before the dispatch deadline. Customers can see their assigned rider’s profile ID on their order. Dispatchers can inspect the current rider, the latest offer, search attempts, and escalated jobs, and can restart an escalated search with an audit reason.\n\n**Verified delivery handover**\n\nFor the Gujranwala order example, use the pickup and drop-off samples in Submit my location. Send a fresh fix before each arrival action and before completing the delivery. The default geofence radius is 100 metres and the default location limits are 30 seconds of age and 50 metres of reported accuracy. After the rider confirms drop-off arrival, generate the handover code as the order owner. Use the assigned rider account to submit that code to Complete delivery.\n\n**Delivery exceptions**\n\nAn order owner can cancel a delivery before pickup. An assigned rider can report an exception while executing the delivery. A dispatcher can review the exception and select an available resolution. Before pickup a redispatch can offer the same delivery to a different rider. With a parcel on board, the rider keeps capacity occupied through exception review and return. To confirm a return, submit a fresh pickup GPS reading and explicitly confirm that the parcel was handed over."
   },
   "servers": [
     {
@@ -13,7 +13,7 @@
   "tags": [
     {
       "name": "Authentication",
-      "description": "Customer registration and Django session authentication."
+      "description": "Registration, JWT authentication, token refresh and session revocation."
     },
     {
       "name": "System",
@@ -28,8 +28,16 @@
       "description": "Manage your rider profile, availability, GPS location, and delivery offers."
     },
     {
+      "name": "Rider deliveries",
+      "description": "Track and execute deliveries assigned to the authenticated rider."
+    },
+    {
       "name": "Dispatch",
       "description": "Monitor orders and riders. A dispatcher account can rank riders, preview routes, inspect automatic dispatch jobs and retry escalated jobs."
+    },
+    {
+      "name": "Delivery exceptions",
+      "description": "Dispatcher review, redispatch, resumption, and parcel return authorization."
     }
   ],
   "paths": {
@@ -691,7 +699,7 @@
         ],
         "operationId": "cancelOrder",
         "summary": "Cancel my order",
-        "description": "Cancels an unassigned PLACED delivery and records the status change. No request body is needed.",
+        "description": "Cancels the owner's delivery before pickup and records the status change. No request body is needed.",
         "security": [
           {
             "bearerAuth": [],
@@ -884,6 +892,152 @@
         }
       }
     },
+    "/api/customer/deliveries/{id}/verification/generate/": {
+      "post": {
+        "tags": [
+          "Orders"
+        ],
+        "operationId": "generateCustomerDeliveryVerification",
+        "summary": "Generate a delivery handover code",
+        "description": "Only the authenticated customer who owns the delivery can issue this handover code, after ARRIVED_AT_DROPOFF. The generation response reveals the six-digit code to that customer. By default the code expires in five minutes. Each delivery can generate three codes and accrue five failed submissions per 15-minute window. Generating a new code invalidates the previous one and preserves the delivery's failure budget. No SMS is sent.",
+        "security": [
+          {
+            "bearerAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CustomerDeliveryId"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RiderDeliveryActionRequest"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The authorized response containing the handover code.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerDeliveryVerificationResponse"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "The private code response is not cacheable.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRiderDeliveryAction"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/CustomerVerificationDeliveryNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/DeliveryVerificationGenerationConflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/DeliveryVerificationGenerationLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/DeliveryVerificationUnavailable"
+          }
+        }
+      }
+    },
+    "/api/customer/deliveries/{id}/cancel/": {
+      "post": {
+        "tags": [
+          "Orders"
+        ],
+        "operationId": "cancelCustomerDelivery",
+        "summary": "Cancel my delivery",
+        "description": "Cancels the owner's delivery before pickup. An in-flight worker claim or pending rider offer is cancelled as needed. A cancellation after assignment preserves the accepted offer and consumed reservation.",
+        "security": [
+          {
+            "bearerAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CustomerDeliveryId"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeliveryCancellationRequest"
+              },
+              "example": {
+                "reason": "Pickup no longer needed."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The cancelled delivery.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryCancellationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidExceptionWorkflowRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/CustomerVerificationDeliveryNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/CustomerDeliveryCancellationConflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          }
+        }
+      }
+    },
     "/api/riders/me/location/": {
       "post": {
         "tags": [
@@ -891,7 +1045,7 @@
         ],
         "operationId": "submitRiderLocation",
         "summary": "Submit my location",
-        "description": "Adds a GPS reading to history and updates the latest position. Send a new timestamp using an explicit timezone. Readings older than five minutes or no newer than the latest accepted sample return 409. Readings more than 30 seconds in the future or invalid coordinates or timestamps return 400. Swagger replaces the unchanged demo timestamp with the current UTC time on every Execute. Set a custom timestamp to test validation. Other clients should send the actual GPS timestamp.",
+        "description": "Stores a GPS reading and updates the latest position. Send a new timestamp with an explicit timezone and include positive reported accuracy in metres when available. Delivery verification requires accuracy. This endpoint rejects readings older than five minutes or no newer than the previous sample with 409. Readings over 30 seconds in the future or invalid coordinates, accuracy or timestamps return 400. Swagger replaces the unchanged demo timestamp with current UTC on each execution. Other clients send the actual GPS timestamp.",
         "security": [
           {
             "bearerAuth": [],
@@ -908,6 +1062,12 @@
               "examples": {
                 "demo": {
                   "$ref": "#/components/examples/GujranwalaRiderLocation"
+                },
+                "pickup": {
+                  "$ref": "#/components/examples/GujranwalaPickupLocation"
+                },
+                "dropoff": {
+                  "$ref": "#/components/examples/GujranwalaDropoffLocation"
                 }
               }
             }
@@ -1191,6 +1351,772 @@
           },
           "409": {
             "$ref": "#/components/responses/RiderOfferConflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          }
+        }
+      }
+    },
+    "/api/rider/deliveries/": {
+      "get": {
+        "tags": [
+          "Rider deliveries"
+        ],
+        "operationId": "listRiderDeliveries",
+        "summary": "List my deliveries",
+        "description": "Lists the authenticated rider's assigned deliveries, including past deliveries, with the newest assignments first.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/PageSize"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of the rider's deliveries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderDeliveryList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidQuery"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          }
+        }
+      }
+    },
+    "/api/rider/deliveries/active/": {
+      "get": {
+        "tags": [
+          "Rider deliveries"
+        ],
+        "operationId": "getActiveRiderDelivery",
+        "summary": "Get my active delivery",
+        "description": "Returns the authenticated rider's active assigned delivery.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The active delivery or null when the rider has no active delivery.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActiveRiderDeliveryResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          }
+        }
+      }
+    },
+    "/api/rider/deliveries/{id}/": {
+      "get": {
+        "tags": [
+          "Rider deliveries"
+        ],
+        "operationId": "getRiderDelivery",
+        "summary": "Get my delivery",
+        "description": "Retrieves a specific delivery assigned to the authenticated rider.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RiderDeliveryId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The requested delivery.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderDeliveryResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/RiderDeliveryNotFound"
+          }
+        }
+      }
+    },
+    "/api/rider/deliveries/{id}/history/": {
+      "get": {
+        "tags": [
+          "Rider deliveries"
+        ],
+        "operationId": "listRiderDeliveryHistory",
+        "summary": "List my delivery's status history",
+        "description": "Lists the delivery's status transitions in chronological order. The source may be unknown for older entries.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RiderDeliveryId"
+          },
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/PageSize"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of status transitions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderDeliveryHistoryList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidQuery"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/RiderDeliveryNotFound"
+          }
+        }
+      }
+    },
+    "/api/rider/deliveries/{id}/start-pickup/": {
+      "post": {
+        "tags": [
+          "Rider deliveries"
+        ],
+        "operationId": "startRiderDeliveryPickup",
+        "summary": "Start travel to pickup",
+        "description": "Advances an ASSIGNED delivery to EN_ROUTE_TO_PICKUP.",
+        "security": [
+          {
+            "bearerAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RiderDeliveryId"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RiderDeliveryActionRequest"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The delivery after the action.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderDeliveryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRiderDeliveryAction"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/RiderDeliveryNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/RiderDeliveryActionConflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          }
+        }
+      }
+    },
+    "/api/rider/deliveries/{id}/arrive-pickup/": {
+      "post": {
+        "tags": [
+          "Rider deliveries"
+        ],
+        "operationId": "arriveAtRiderDeliveryPickup",
+        "summary": "Confirm arrival at pickup",
+        "description": "Advances EN_ROUTE_TO_PICKUP to ARRIVED_AT_PICKUP after validating the assigned rider's latest stored GPS fix against the pickup. By default the saved GPS fix must be at most 30 seconds old, report accuracy of 50 metres or better, and be within 100 metres of the pickup.",
+        "security": [
+          {
+            "bearerAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RiderDeliveryId"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RiderDeliveryActionRequest"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The updated delivery and verified distance when available.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderArrivalResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRiderDeliveryAction"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/RiderDeliveryNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/RiderArrivalConflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          }
+        }
+      }
+    },
+    "/api/rider/deliveries/{id}/confirm-pickup/": {
+      "post": {
+        "tags": [
+          "Rider deliveries"
+        ],
+        "operationId": "confirmRiderDeliveryPickup",
+        "summary": "Confirm parcel pickup",
+        "description": "Advances ARRIVED_AT_PICKUP to PICKED_UP.",
+        "security": [
+          {
+            "bearerAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RiderDeliveryId"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RiderDeliveryActionRequest"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The delivery after the action.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderDeliveryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRiderDeliveryAction"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/RiderDeliveryNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/RiderDeliveryActionConflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          }
+        }
+      }
+    },
+    "/api/rider/deliveries/{id}/start-transit/": {
+      "post": {
+        "tags": [
+          "Rider deliveries"
+        ],
+        "operationId": "startRiderDeliveryTransit",
+        "summary": "Start travel to drop-off",
+        "description": "Advances PICKED_UP to IN_TRANSIT.",
+        "security": [
+          {
+            "bearerAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RiderDeliveryId"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RiderDeliveryActionRequest"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The delivery after the action.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderDeliveryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRiderDeliveryAction"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/RiderDeliveryNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/RiderDeliveryActionConflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          }
+        }
+      }
+    },
+    "/api/rider/deliveries/{id}/arrive-dropoff/": {
+      "post": {
+        "tags": [
+          "Rider deliveries"
+        ],
+        "operationId": "arriveAtRiderDeliveryDropoff",
+        "summary": "Confirm arrival at drop-off",
+        "description": "Advances IN_TRANSIT to ARRIVED_AT_DROPOFF after validating the assigned rider's latest stored GPS fix against the drop-off. By default the saved GPS fix must be at most 30 seconds old, report accuracy of 50 metres or better, and be within 100 metres of the drop-off.",
+        "security": [
+          {
+            "bearerAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RiderDeliveryId"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RiderDeliveryActionRequest"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The updated delivery and verified distance when available.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderArrivalResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRiderDeliveryAction"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/RiderDeliveryNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/RiderArrivalConflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          }
+        }
+      }
+    },
+    "/api/rider/deliveries/{id}/complete/": {
+      "post": {
+        "tags": [
+          "Rider deliveries"
+        ],
+        "operationId": "completeRiderDelivery",
+        "summary": "Complete delivery",
+        "description": "Completes an ARRIVED_AT_DROPOFF delivery after validating the assigned rider's current drop-off GPS and the customer's unexpired verification code. By default the saved GPS fix must be at most 30 seconds old, report accuracy of 50 metres or better, and be within 100 metres of the destination for this action. Invalid codes consume an attempt. Successful verification consumes the code and releases the rider's delivery capacity.",
+        "security": [
+          {
+            "bearerAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RiderDeliveryId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RiderDeliveryCompletionRequest"
+              },
+              "example": {
+                "otp": "012345"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The completed delivery.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderDeliveryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidDeliveryVerificationCode"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/RiderDeliveryNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/RiderDeliveryCompletionConflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/DeliveryVerificationAttemptsExhausted"
+          },
+          "503": {
+            "$ref": "#/components/responses/DeliveryVerificationUnavailable"
+          }
+        }
+      }
+    },
+    "/api/rider/deliveries/{id}/report-exception/": {
+      "post": {
+        "tags": [
+          "Rider deliveries"
+        ],
+        "operationId": "reportRiderDeliveryException",
+        "summary": "Report a delivery exception",
+        "description": "The assigned rider reports a standardized reason. The delivery enters exception review. If it is carrying a parcel, rider capacity stays occupied and any pending drop-off code is revoked.",
+        "security": [
+          {
+            "bearerAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RiderDeliveryId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeliveryExceptionReportRequest"
+              },
+              "example": {
+                "reason_code": "CUSTOMER_UNAVAILABLE",
+                "description": "No answer at the destination."
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The delivery and its exception report.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderDeliveryExceptionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidExceptionWorkflowRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/RiderDeliveryNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/DeliveryExceptionConflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          }
+        }
+      }
+    },
+    "/api/rider/deliveries/{id}/start-return/": {
+      "post": {
+        "tags": [
+          "Rider deliveries"
+        ],
+        "operationId": "startRiderDeliveryReturn",
+        "summary": "Start parcel return",
+        "description": "Advances RETURN_REQUIRED to RETURNING for the assigned rider after dispatcher authorization.",
+        "security": [
+          {
+            "bearerAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RiderDeliveryId"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RiderDeliveryActionRequest"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The delivery after return starts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderDeliveryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidExceptionWorkflowRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/RiderDeliveryNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/DeliveryExceptionConflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          }
+        }
+      }
+    },
+    "/api/rider/deliveries/{id}/confirm-return/": {
+      "post": {
+        "tags": [
+          "Rider deliveries"
+        ],
+        "operationId": "confirmRiderDeliveryReturn",
+        "summary": "Confirm parcel return",
+        "description": "The assigned rider confirms the parcel was handed over at the pickup and supplies a fresh, accurate pickup GPS reading through Submit my location. Success records RETURNED and frees rider capacity.",
+        "security": [
+          {
+            "bearerAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RiderDeliveryId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeliveryReturnConfirmationRequest"
+              },
+              "example": {
+                "handover_confirmed": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The returned delivery and its verified pickup distance.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryReturnConfirmationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidExceptionWorkflowRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/RiderDeliveryNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/DeliveryReturnConfirmationConflict"
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
@@ -1640,6 +2566,121 @@
         }
       }
     },
+    "/api/dispatcher/delivery-exceptions/": {
+      "get": {
+        "tags": [
+          "Delivery exceptions"
+        ],
+        "operationId": "listDeliveryExceptions",
+        "summary": "List delivery exceptions",
+        "description": "Dispatcher-only queue, newest first. Open exceptions are shown by default.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ExceptionStatusFilter"
+          },
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/PageSize"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of delivery exceptions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryExceptionList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidExceptionWorkflowRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          }
+        }
+      }
+    },
+    "/api/dispatcher/exceptions/{id}/resolve/": {
+      "post": {
+        "tags": [
+          "Delivery exceptions"
+        ],
+        "operationId": "resolveDeliveryException",
+        "summary": "Resolve a delivery exception",
+        "description": "Dispatchers choose an action from the exception's available_actions. REDISPATCH applies before pickup, RESUME continues the same assignment, and RETURN authorizes the rider to return the parcel to pickup.",
+        "security": [
+          {
+            "bearerAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/DeliveryExceptionId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeliveryExceptionResolutionRequest"
+              },
+              "example": {
+                "action": "RETURN",
+                "reason": "Return parcel to the pickup location."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The resolved exception and updated delivery.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryExceptionResolutionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidExceptionWorkflowRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/DeliveryExceptionNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/DeliveryExceptionConflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          }
+        }
+      }
+    },
     "/api/dispatch/jobs/{id}/retry/": {
       "post": {
         "tags": [
@@ -1728,7 +2769,8 @@
         "value": {
           "latitude": "32.187700",
           "longitude": "74.194500",
-          "recorded_at": "2000-01-01T00:00:00Z"
+          "recorded_at": "2000-01-01T00:00:00Z",
+          "accuracy_meters": 15
         }
       },
       "GujranwalaRoutePreview": {
@@ -1738,6 +2780,24 @@
           "origin_longitude": "74.194500",
           "destination_latitude": "32.191000",
           "destination_longitude": "74.198000"
+        }
+      },
+      "GujranwalaPickupLocation": {
+        "summary": "Pickup location for the demo delivery",
+        "value": {
+          "latitude": "32.191000",
+          "longitude": "74.198000",
+          "recorded_at": "2000-01-01T00:00:00Z",
+          "accuracy_meters": 15
+        }
+      },
+      "GujranwalaDropoffLocation": {
+        "summary": "Drop-off location for the demo delivery",
+        "value": {
+          "latitude": "32.187700",
+          "longitude": "74.194500",
+          "recorded_at": "2000-01-01T00:00:00Z",
+          "accuracy_meters": 15
         }
       }
     },
@@ -1884,7 +2944,7 @@
               },
               "fields": {
                 "type": "object",
-                "description": "Validation messages grouped by request field when available.",
+                "description": "Validation messages or supplemental error details grouped by field.",
                 "additionalProperties": {
                   "type": "array",
                   "items": {
@@ -2068,10 +3128,17 @@
         "enum": [
           "PLACED",
           "ASSIGNED",
+          "EN_ROUTE_TO_PICKUP",
+          "ARRIVED_AT_PICKUP",
           "PICKED_UP",
           "IN_TRANSIT",
+          "ARRIVED_AT_DROPOFF",
           "DELIVERED",
-          "CANCELLED"
+          "CANCELLED",
+          "DELIVERY_EXCEPTION",
+          "RETURN_REQUIRED",
+          "RETURNING",
+          "RETURNED"
         ]
       },
       "VehicleType": {
@@ -2144,7 +3211,9 @@
           "assigned_at",
           "picked_up_at",
           "delivered_at",
-          "cancelled_at"
+          "cancelled_at",
+          "returned_at",
+          "can_cancel"
         ],
         "properties": {
           "id": {
@@ -2192,6 +3261,14 @@
             "items": {
               "$ref": "#/components/schemas/DeliveryStatusEvent"
             }
+          },
+          "returned_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "can_cancel": {
+            "type": "boolean"
           }
         }
       },
@@ -2321,7 +3398,9 @@
         "required": [
           "latitude",
           "longitude",
-          "recorded_at"
+          "recorded_at",
+          "accuracy_meters",
+          "received_at"
         ],
         "properties": {
           "latitude": {
@@ -2337,6 +3416,20 @@
           "recorded_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "accuracy_meters": {
+            "type": "number",
+            "format": "double",
+            "minimum": 0,
+            "exclusiveMinimum": true,
+            "description": "Reported accuracy in metres when supplied.",
+            "nullable": true
+          },
+          "received_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Server receipt time. Older readings may have no receipt time."
           }
         }
       },
@@ -2359,6 +3452,13 @@
             "format": "date-time",
             "description": "ISO 8601 GPS timestamp with an explicit timezone.",
             "maxLength": 50
+          },
+          "accuracy_meters": {
+            "type": "number",
+            "format": "double",
+            "minimum": 0,
+            "exclusiveMinimum": true,
+            "description": "Positive finite accuracy in metres reported by the location provider."
           }
         },
         "additionalProperties": false
@@ -2523,10 +3623,17 @@
             "enum": [
               "PLACED",
               "ASSIGNED",
+              "EN_ROUTE_TO_PICKUP",
+              "ARRIVED_AT_PICKUP",
               "PICKED_UP",
               "IN_TRANSIT",
+              "ARRIVED_AT_DROPOFF",
               "DELIVERED",
               "CANCELLED",
+              "DELIVERY_EXCEPTION",
+              "RETURN_REQUIRED",
+              "RETURNING",
+              "RETURNED",
               null
             ],
             "description": "Null on the initial PLACED event."
@@ -3357,6 +4464,575 @@
             }
           }
         }
+      },
+      "RiderDelivery": {
+        "type": "object",
+        "required": [
+          "id",
+          "order_id",
+          "status",
+          "pickup_address",
+          "dropoff_address",
+          "delivery_instructions",
+          "available_actions",
+          "created_at",
+          "assigned_at",
+          "picked_up_at",
+          "delivered_at",
+          "cancelled_at",
+          "returned_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "order_id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "status": {
+            "$ref": "#/components/schemas/DeliveryStatus"
+          },
+          "pickup_address": {
+            "type": "string"
+          },
+          "dropoff_address": {
+            "type": "string"
+          },
+          "delivery_instructions": {
+            "type": "string"
+          },
+          "available_actions": {
+            "type": "array",
+            "description": "Action names currently enabled for this delivery's state. Disabled actions are omitted.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "start-pickup",
+                "arrive-pickup",
+                "confirm-pickup",
+                "start-transit",
+                "arrive-dropoff",
+                "complete",
+                "report-exception",
+                "start-return",
+                "confirm-return"
+              ]
+            }
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "assigned_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "picked_up_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "delivered_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "cancelled_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "returned_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "RiderDeliveryResponse": {
+        "type": "object",
+        "required": [
+          "delivery"
+        ],
+        "properties": {
+          "delivery": {
+            "$ref": "#/components/schemas/RiderDelivery"
+          }
+        }
+      },
+      "ActiveRiderDeliveryResponse": {
+        "type": "object",
+        "required": [
+          "delivery"
+        ],
+        "properties": {
+          "delivery": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RiderDelivery"
+              },
+              {
+                "type": "object",
+                "nullable": true,
+                "enum": [
+                  null
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "RiderDeliveryList": {
+        "type": "object",
+        "required": [
+          "count",
+          "page",
+          "page_size",
+          "results"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiderDelivery"
+            }
+          }
+        }
+      },
+      "RiderDeliveryHistoryEvent": {
+        "type": "object",
+        "required": [
+          "event_id",
+          "previous_status",
+          "new_status",
+          "source",
+          "created_at"
+        ],
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "previous_status": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "PLACED",
+              "ASSIGNED",
+              "EN_ROUTE_TO_PICKUP",
+              "ARRIVED_AT_PICKUP",
+              "PICKED_UP",
+              "IN_TRANSIT",
+              "ARRIVED_AT_DROPOFF",
+              "DELIVERED",
+              "CANCELLED",
+              "DELIVERY_EXCEPTION",
+              "RETURN_REQUIRED",
+              "RETURNING",
+              "RETURNED",
+              null
+            ],
+            "description": "Null on the initial PLACED event."
+          },
+          "new_status": {
+            "$ref": "#/components/schemas/DeliveryStatus"
+          },
+          "source": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "RIDER",
+              "CUSTOMER",
+              "DISPATCHER",
+              "SYSTEM",
+              null
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "RiderDeliveryHistoryList": {
+        "type": "object",
+        "required": [
+          "count",
+          "page",
+          "page_size",
+          "results"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiderDeliveryHistoryEvent"
+            }
+          }
+        }
+      },
+      "RiderDeliveryActionRequest": {
+        "type": "object",
+        "additionalProperties": false
+      },
+      "RiderDeliveryCompletionRequest": {
+        "type": "object",
+        "required": [
+          "otp"
+        ],
+        "properties": {
+          "otp": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$",
+            "minLength": 6,
+            "maxLength": 6,
+            "description": "Six-digit code from the customer, including any leading zeros."
+          }
+        },
+        "additionalProperties": false
+      },
+      "CustomerDeliveryVerificationResponse": {
+        "type": "object",
+        "required": [
+          "verification"
+        ],
+        "properties": {
+          "verification": {
+            "type": "object",
+            "required": [
+              "id",
+              "otp",
+              "expires_at",
+              "max_attempts"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "otp": {
+                "type": "string",
+                "pattern": "^[0-9]{6}$",
+                "minLength": 6,
+                "maxLength": 6,
+                "description": "Plaintext code returned only to the authenticated delivery owner here."
+              },
+              "expires_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "max_attempts": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        }
+      },
+      "RiderArrivalResponse": {
+        "type": "object",
+        "required": [
+          "delivery"
+        ],
+        "properties": {
+          "delivery": {
+            "$ref": "#/components/schemas/RiderDelivery"
+          },
+          "distance_meters": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Validated distance to the arrival point. It can be absent when replaying an older arrival that has no verification record."
+          }
+        }
+      },
+      "DeliveryException": {
+        "type": "object",
+        "required": [
+          "id",
+          "delivery_id",
+          "reported_by_id",
+          "reason_code",
+          "description",
+          "status_at_report",
+          "resolution_status",
+          "resolution_action",
+          "resolved_by_id",
+          "resolution_reason",
+          "reported_at",
+          "resolved_at",
+          "available_actions"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "delivery_id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "reported_by_id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "reason_code": {
+            "type": "string",
+            "enum": [
+              "RIDER_BREAKDOWN",
+              "CUSTOMER_UNAVAILABLE",
+              "UNSAFE_LOCATION",
+              "DAMAGED_PARCEL",
+              "OTHER",
+              "PICKUP_UNAVAILABLE"
+            ]
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "status_at_report": {
+            "$ref": "#/components/schemas/DeliveryStatus"
+          },
+          "resolution_status": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "RESOLVED"
+            ]
+          },
+          "resolution_action": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "REDISPATCH",
+              "RESUME",
+              "RETURN",
+              "CANCEL",
+              null
+            ]
+          },
+          "resolved_by_id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "nullable": true
+          },
+          "resolution_reason": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "reported_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "resolved_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "available_actions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "REDISPATCH",
+                "RESUME",
+                "RETURN"
+              ]
+            }
+          }
+        }
+      },
+      "DeliveryCancellationRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "additionalProperties": false
+      },
+      "DeliveryExceptionReportRequest": {
+        "type": "object",
+        "required": [
+          "reason_code"
+        ],
+        "properties": {
+          "reason_code": {
+            "type": "string",
+            "enum": [
+              "RIDER_BREAKDOWN",
+              "CUSTOMER_UNAVAILABLE",
+              "UNSAFE_LOCATION",
+              "DAMAGED_PARCEL",
+              "OTHER",
+              "PICKUP_UNAVAILABLE"
+            ]
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "additionalProperties": false
+      },
+      "DeliveryExceptionResolutionRequest": {
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "REDISPATCH",
+              "RESUME",
+              "RETURN"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "additionalProperties": false
+      },
+      "DeliveryReturnConfirmationRequest": {
+        "type": "object",
+        "required": [
+          "handover_confirmed"
+        ],
+        "properties": {
+          "handover_confirmed": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "DeliveryCancellationResponse": {
+        "type": "object",
+        "required": [
+          "delivery"
+        ],
+        "properties": {
+          "delivery": {
+            "$ref": "#/components/schemas/Delivery"
+          }
+        }
+      },
+      "RiderDeliveryExceptionResponse": {
+        "type": "object",
+        "required": [
+          "delivery",
+          "exception"
+        ],
+        "properties": {
+          "delivery": {
+            "$ref": "#/components/schemas/RiderDelivery"
+          },
+          "exception": {
+            "$ref": "#/components/schemas/DeliveryException"
+          }
+        }
+      },
+      "DeliveryExceptionResolutionResponse": {
+        "type": "object",
+        "required": [
+          "delivery",
+          "exception"
+        ],
+        "properties": {
+          "delivery": {
+            "$ref": "#/components/schemas/Delivery"
+          },
+          "exception": {
+            "$ref": "#/components/schemas/DeliveryException"
+          }
+        }
+      },
+      "DeliveryExceptionList": {
+        "type": "object",
+        "required": [
+          "count",
+          "page",
+          "page_size",
+          "results"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeliveryException"
+            }
+          }
+        }
+      },
+      "DeliveryReturnConfirmationResponse": {
+        "type": "object",
+        "required": [
+          "delivery",
+          "distance_meters"
+        ],
+        "properties": {
+          "delivery": {
+            "$ref": "#/components/schemas/RiderDelivery"
+          },
+          "distance_meters": {
+            "type": "number",
+            "minimum": 0
+          }
+        }
       }
     },
     "responses": {
@@ -3490,7 +5166,7 @@
         }
       },
       "OrderCancellationConflict": {
-        "description": "Only an unassigned delivery in PLACED status can be cancelled. The error code is order_not_cancellable.",
+        "description": "The delivery can no longer be cancelled. The error code is order_not_cancellable.",
         "content": {
           "application/json": {
             "schema": {
@@ -3692,6 +5368,218 @@
             }
           }
         }
+      },
+      "RiderDeliveryNotFound": {
+        "description": "The delivery does not exist or is not assigned to the rider.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "InvalidRiderDeliveryAction": {
+        "description": "Invalid JSON or unexpected request fields. Send an empty body or an empty JSON object.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "RiderDeliveryActionConflict": {
+        "description": "The current state cannot accept this action (invalid_delivery_transition), or its required verification is unavailable (delivery_action_unavailable).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "RiderArrivalConflict": {
+        "description": "The delivery is in the wrong state (invalid_delivery_transition), or the GPS fix failed validation. GPS error codes include gps_location_missing, gps_location_stale, gps_location_invalid, gps_accuracy_insufficient, outside_pickup_geofence, outside_dropoff_geofence.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            },
+            "examples": {
+              "outsidePickup": {
+                "value": {
+                  "error": {
+                    "code": "outside_pickup_geofence",
+                    "message": "The rider is outside the pickup area.",
+                    "fields": {
+                      "distance_meters": [
+                        "850"
+                      ],
+                      "allowed_radius_meters": [
+                        "100"
+                      ]
+                    }
+                  }
+                }
+              },
+              "staleReading": {
+                "value": {
+                  "error": {
+                    "code": "gps_location_stale",
+                    "message": "Send a fresh GPS reading."
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "RiderDeliveryCompletionConflict": {
+        "description": "The delivery state, current drop-off GPS fix, or verification code is invalid. Verification codes can be missing (verification_missing), expired (verification_expired), already consumed (verification_consumed), or incorrect (invalid_otp).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            },
+            "examples": {
+              "incorrectCode": {
+                "value": {
+                  "error": {
+                    "code": "invalid_otp",
+                    "message": "The verification code is incorrect."
+                  }
+                }
+              },
+              "outsideDropoff": {
+                "value": {
+                  "error": {
+                    "code": "outside_dropoff_geofence",
+                    "message": "The rider is outside the drop-off area.",
+                    "fields": {
+                      "distance_meters": [
+                        "850"
+                      ],
+                      "allowed_radius_meters": [
+                        "100"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "InvalidDeliveryVerificationCode": {
+        "description": "Invalid JSON or request fields. Send the six-digit code as a string in the otp field.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "CustomerVerificationDeliveryNotFound": {
+        "description": "The delivery does not exist or is not owned by the authenticated customer.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "DeliveryVerificationGenerationConflict": {
+        "description": "A handover code can be issued only when the delivery is ARRIVED_AT_DROPOFF.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "DeliveryVerificationGenerationLimited": {
+        "description": "The delivery reached its generation limit or used all allowed failed submissions within the rate window.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "DeliveryVerificationAttemptsExhausted": {
+        "description": "The code or delivery reached its failed submission limit (verification_attempt_limit).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "DeliveryVerificationUnavailable": {
+        "description": "The dedicated verification key is unavailable (verification_unavailable).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "InvalidExceptionWorkflowRequest": {
+        "description": "Invalid JSON, request fields, filters, or pagination.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "CustomerDeliveryCancellationConflict": {
+        "description": "Parcel pickup, a terminal state, or another delivery state prevents cancellation.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "DeliveryExceptionConflict": {
+        "description": "The delivery or exception state prevents this operation.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "DeliveryExceptionNotFound": {
+        "description": "The delivery exception does not exist.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "DeliveryReturnConfirmationConflict": {
+        "description": "The return is not in progress or the rider's latest pickup GPS fix is missing, invalid, stale, inaccurate, or outside the pickup geofence.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
       }
     },
     "parameters": {
@@ -3744,10 +5632,17 @@
           "enum": [
             "PLACED",
             "ASSIGNED",
+            "EN_ROUTE_TO_PICKUP",
+            "ARRIVED_AT_PICKUP",
             "PICKED_UP",
             "IN_TRANSIT",
+            "ARRIVED_AT_DROPOFF",
             "DELIVERED",
             "CANCELLED",
+            "DELIVERY_EXCEPTION",
+            "RETURN_REQUIRED",
+            "RETURNING",
+            "RETURNED",
             "ALL"
           ],
           "default": "PLACED"
@@ -3825,6 +5720,53 @@
         "schema": {
           "type": "string",
           "format": "uuid"
+        }
+      },
+      "RiderDeliveryId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "Assigned delivery identifier.",
+        "schema": {
+          "type": "integer",
+          "format": "int64",
+          "minimum": 1
+        }
+      },
+      "CustomerDeliveryId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "Delivery ID from the order response.",
+        "schema": {
+          "type": "integer",
+          "format": "int64",
+          "minimum": 1
+        }
+      },
+      "DeliveryExceptionId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "Exception ID from the exception list or report response.",
+        "schema": {
+          "type": "integer",
+          "format": "int64",
+          "minimum": 1
+        }
+      },
+      "ExceptionStatusFilter": {
+        "name": "status",
+        "in": "query",
+        "description": "Filter by resolution status.",
+        "schema": {
+          "type": "string",
+          "enum": [
+            "OPEN",
+            "RESOLVED",
+            "ALL"
+          ],
+          "default": "OPEN"
         }
       }
     }

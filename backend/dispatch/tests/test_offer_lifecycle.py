@@ -56,6 +56,8 @@ class OfferStateAssertions:
         self.assertEqual(delivery.assigned_rider_id, self.rider.pk)
         history = delivery.status_history.get(new_status=Delivery.Status.ASSIGNED)
         self.assertEqual(history.previous_status, Delivery.Status.PLACED)
+        self.assertEqual(history.source, DeliveryStatusHistory.Source.RIDER)
+        self.assertEqual(history.created_at, delivery.assigned_at)
         self.assertEqual(history.actor_id, self.rider.user_id)
 
     def assert_unassigned_delivery(self):
@@ -138,6 +140,21 @@ class OfferLifecycleTests(OfferStateAssertions, TestCase):
             with self.assertRaises(OfferConflict):
                 self.accept()
         self.assert_unassigned_delivery()
+
+    def test_acceptance_rolls_back_if_the_rider_loses_eligibility_during_the_write(self):
+        original_save = Delivery.save
+
+        def deactivate_after_assignment(delivery, *args, **kwargs):
+            original_save(delivery, *args, **kwargs)
+            User.objects.filter(pk=self.rider.user_id).update(is_active=False)
+
+        with patch.object(Delivery, "save", autospec=True, side_effect=deactivate_after_assignment):
+            with self.assertRaises(OfferConflict) as caught:
+                self.accept()
+
+        self.assertEqual(caught.exception.code, "rider_not_eligible")
+        self.assert_pending_offer()
+        self.assertTrue(User.objects.get(pk=self.rider.user_id).is_active)
 
     def test_acceptance_rolls_back_when_writing_delivery_history_fails(self):
         with patch.object(

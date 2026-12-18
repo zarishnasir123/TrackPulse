@@ -34,7 +34,7 @@ class OfferRedispatchTests(TestCase):
         self.first = create_rider("redispatch-rider-one", self.start)
         self.second = create_rider("redispatch-rider-two", self.start)
         with patch("django.utils.timezone.now", return_value=self.start):
-            self.job = create_order(self.customer, ORDER_DATA).delivery.dispatch_job
+            self.job = create_order(self.customer, ORDER_DATA).delivery.dispatch_jobs.get()
         router = Mock()
         router.route.return_value = RouteResult(distance_m=1000, duration_seconds=100)
         self.engine = DispatchEngine(RiderRankingService(router=router))

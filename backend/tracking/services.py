@@ -49,7 +49,8 @@ def set_rider_online(user, *, is_online):
 
 
 @transaction.atomic
-def record_rider_location(user, *, latitude, longitude, recorded_at):
+def record_rider_location(user, *, latitude, longitude, recorded_at, accuracy_meters=None):
+    received_at = timezone.now()
     rider = _lock_rider_profile(user)
     now = timezone.now()
     if recorded_at > now + MAX_CLOCK_SKEW:
@@ -61,7 +62,13 @@ def record_rider_location(user, *, latitude, longitude, recorded_at):
     if latest is not None and recorded_at <= latest.recorded_at:
         raise StaleLocation("Location timestamp must be newer than the last accepted reading.")
 
-    position = {"latitude": latitude, "longitude": longitude, "recorded_at": recorded_at}
+    position = {
+        "latitude": latitude,
+        "longitude": longitude,
+        "recorded_at": recorded_at,
+        "received_at": received_at,
+        "accuracy_meters": accuracy_meters,
+    }
     location = RiderLocation.objects.create(rider=rider, **position)
     LatestRiderLocation.objects.update_or_create(rider=rider, defaults=position)
     rider.last_seen_at = now

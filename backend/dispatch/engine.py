@@ -17,8 +17,8 @@ from .reservation_service import ReservationConflict
 from .rider_search import RiderRankingService, eligible_locations
 from .scheduler import DispatchScheduler
 from .services import (
-    cancel_locked_job, escalate_expired_job, escalate_job, redispatch_excluded_rider_ids, schedule_dispatch_retry,
-    set_job_state,
+    cancel_locked_job, escalate_expired_job, escalate_job, reassigned_rider_ids, redispatch_excluded_rider_ids,
+    schedule_dispatch_retry, set_job_state,
 )
 
 
@@ -54,10 +54,11 @@ class DispatchEngine:
 
     def _search(self, claim):
         rank_options = {"include_search_history": True}
+        excluded_rider_ids = set(reassigned_rider_ids(claim.delivery_id))
         if settings.TRACKPULSE_ENABLE_DISPATCH_OFFERS:
-            excluded_rider_ids = redispatch_excluded_rider_ids(claim.job_id)
-            if excluded_rider_ids:
-                rank_options["excluded_rider_ids"] = excluded_rider_ids
+            excluded_rider_ids.update(redispatch_excluded_rider_ids(claim.job_id))
+        if excluded_rider_ids:
+            rank_options["excluded_rider_ids"] = tuple(sorted(excluded_rider_ids))
         try:
             ranked = self.ranker.rank_for_pickup(claim.pickup, **rank_options)
         except OutsideServiceArea:

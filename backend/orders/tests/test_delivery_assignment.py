@@ -9,7 +9,17 @@ from orders.tests.test_orders import ORDER_DATA
 
 
 class DeliveryAssignmentConstraintTests(TestCase):
-    active_statuses = (Delivery.Status.ASSIGNED, Delivery.Status.PICKED_UP, Delivery.Status.IN_TRANSIT)
+    active_statuses = (
+        Delivery.Status.ASSIGNED,
+        Delivery.Status.EN_ROUTE_TO_PICKUP,
+        Delivery.Status.ARRIVED_AT_PICKUP,
+        Delivery.Status.PICKED_UP,
+        Delivery.Status.IN_TRANSIT,
+        Delivery.Status.ARRIVED_AT_DROPOFF,
+        Delivery.Status.DELIVERY_EXCEPTION,
+        Delivery.Status.RETURN_REQUIRED,
+        Delivery.Status.RETURNING,
+    )
 
     @classmethod
     def setUpTestData(cls):
@@ -25,6 +35,8 @@ class DeliveryAssignmentConstraintTests(TestCase):
         cls.assigned_at = timezone.now()
 
     def update_assignment(self, delivery, rider, status, **timestamps):
+        if status in (Delivery.Status.RETURN_REQUIRED, Delivery.Status.RETURNING, Delivery.Status.RETURNED):
+            timestamps.setdefault("picked_up_at", self.assigned_at)
         Delivery.objects.filter(pk=delivery.pk).update(
             assigned_rider=rider, status=status, assigned_at=self.assigned_at, **timestamps
         )

@@ -8,7 +8,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from accounts.models import RiderProfile, User
-from accounts.tests.test_jwt import PASSWORD, get_api, new_client, post_json
+from accounts.tests.test_jwt import PASSWORD, csrf_token, get_api, new_client, post_json
 from orders.models import Delivery, DeliveryStatusHistory, Order
 from orders.services import OrderNotCancellable, cancel_order, create_order
 
@@ -71,6 +71,8 @@ class OrderAPITests(TestCase):
         self.assertEqual(initial.actor, self.customer)
         self.assertIsNone(initial.previous_status)
         self.assertEqual(initial.new_status, Delivery.Status.PLACED)
+        self.assertEqual(initial.source, DeliveryStatusHistory.Source.CUSTOMER)
+        self.assertEqual(initial.created_at, order.delivery.created_at)
 
         detail = get_api(self.client, reverse("orders:detail", args=(order.pk,)), self.access_token)
         self.assertEqual(detail.status_code, 200)
@@ -128,6 +130,21 @@ class OrderAPITests(TestCase):
                 self.assertEqual(response.json()["error"]["code"], "validation_error")
         self.assertFalse(Order.objects.exists())
         self.assertFalse(Delivery.objects.exists())
+
+    def test_order_detail_rejects_generic_status_updates(self):
+        order = create_order(self.customer, ORDER_DATA)
+        response = self.client.patch(
+            reverse("orders:detail", args=(order.pk,)),
+            {"status": Delivery.Status.DELIVERED},
+            content_type="application/json",
+            HTTP_X_CSRFTOKEN=csrf_token(self.client),
+            HTTP_AUTHORIZATION=f"Bearer {self.access_token}",
+        )
+
+        self.assertEqual(response.status_code, 405)
+        self.assertEqual(response.headers["Allow"], "GET")
+        order.delivery.refresh_from_db()
+        self.assertEqual(order.delivery.status, Delivery.Status.PLACED)
 
     def test_order_list_and_create_require_customer_role(self):
         anonymous = new_client()
@@ -199,14 +216,16 @@ class OrderAPITests(TestCase):
         transition = order.delivery.status_history.get(new_status=Delivery.Status.CANCELLED)
         self.assertEqual(transition.previous_status, Delivery.Status.PLACED)
         self.assertEqual(transition.actor, self.customer)
+        self.assertEqual(transition.source, DeliveryStatusHistory.Source.CUSTOMER)
+        self.assertEqual(transition.created_at, order.delivery.cancelled_at)
 
         repeated = post_json(self.client, url, "", self.access_token)
         self.assertEqual(repeated.status_code, 409)
         self.assertEqual(repeated.json()["error"]["code"], "order_not_cancellable")
         self.assertEqual(order.delivery.status_history.count(), 2)
 
-    def test_assigned_or_non_placed_order_cannot_be_cancelled(self):
-        for status in (Delivery.Status.PLACED, Delivery.Status.ASSIGNED):
+    def test_inconsistent_unassigned_and_post_pickup_orders_cannot_be_cancelled(self):
+        for status in (Delivery.Status.PLACED, Delivery.Status.PICKED_UP):
             with self.subTest(status=status):
                 order = create_order(self.customer, ORDER_DATA)
                 Delivery.objects.filter(order=order).update(status=status, assigned_at=timezone.now())
@@ -227,7 +246,7 @@ class OrderTransactionTests(TestCase):
         cls.customer = User.objects.create_user(username="transaction_customer")
 
     def test_create_rolls_back_order_and_delivery_if_initial_history_fails(self):
-        with patch("orders.services.DeliveryStatusHistory.objects.create", side_effect=RuntimeError):
+        with patch("orders.delivery_transitions.DeliveryStatusHistory.objects.create", side_effect=RuntimeError):
             with self.assertRaises(RuntimeError):
                 create_order(self.customer, ORDER_DATA)
         self.assertFalse(Order.objects.exists())
@@ -236,7 +255,7 @@ class OrderTransactionTests(TestCase):
 
     def test_cancel_rolls_back_status_if_cancellation_history_fails(self):
         order = create_order(self.customer, ORDER_DATA)
-        with patch("orders.services.DeliveryStatusHistory.objects.create", side_effect=RuntimeError):
+        with patch("orders.delivery_transitions.DeliveryStatusHistory.objects.create", side_effect=RuntimeError):
             with self.assertRaises(RuntimeError):
                 cancel_order(self.customer, order.pk)
         order.delivery.refresh_from_db()

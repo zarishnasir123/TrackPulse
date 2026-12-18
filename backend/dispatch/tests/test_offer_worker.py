@@ -29,7 +29,7 @@ OFFER_WORKER_SETTINGS = {
 
 def queue_job(customer, now):
     with patch("django.utils.timezone.now", return_value=now):
-        return create_order(customer, ORDER_DATA).delivery.dispatch_job
+        return create_order(customer, ORDER_DATA).delivery.dispatch_jobs.get()
 
 
 def ranked_engine(*riders):

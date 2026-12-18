@@ -7,6 +7,7 @@ class DispatchLogFormatter(logging.Formatter):
     fields = (
         "dispatch_job_id", "dispatch_attempt_id", "rider_profile_id", "reservation_id", "offer_id",
         "previous_status", "next_retry_at", "deadline_at", "lease_expires_at", "conflict_code",
+        "delivery_id", "new_status", "exception_id", "resolution_action",
     )
 
     def format(self, record):

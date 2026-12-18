@@ -1,8 +1,9 @@
 from django.db import transaction
-from django.utils import timezone
 
-from dispatch.services import cancel_delivery_dispatch, enqueue_delivery
+from dispatch.services import enqueue_delivery
 
+from .delivery_exceptions import DeliveryConflict, cancel_customer_delivery
+from .delivery_transitions import append_delivery_history
 from .models import Delivery, DeliveryStatusHistory, Order
 from .selectors import orders_with_delivery
 
@@ -15,7 +16,10 @@ class OrderNotCancellable(Exception):
 def create_order(customer, data):
     order = Order.objects.create(customer=customer, **data)
     delivery = Delivery.objects.create(order=order, status=Delivery.Status.PLACED)
-    DeliveryStatusHistory.objects.create(delivery=delivery, new_status=delivery.status, actor=customer)
+    append_delivery_history(
+        delivery, None, source=DeliveryStatusHistory.Source.CUSTOMER, actor=customer,
+        occurred_at=delivery.created_at,
+    )
     enqueue_delivery(delivery, now=delivery.created_at)
     return order
 
@@ -38,24 +42,8 @@ def get_order_details(customer, order_id):
 @transaction.atomic
 def cancel_order(customer, order_id):
     order = Order.objects.get(pk=order_id, customer=customer)
-    delivery = Delivery.objects.select_for_update().get(order=order)
-
-    if (
-        delivery.status != Delivery.Status.PLACED
-        or delivery.assigned_rider_id is not None
-        or delivery.assigned_at is not None
-    ):
-        raise OrderNotCancellable
-
-    previous_status = delivery.status
-    delivery.status = Delivery.Status.CANCELLED
-    delivery.cancelled_at = timezone.now()
-    delivery.save(update_fields=("status", "cancelled_at"))
-    cancel_delivery_dispatch(delivery)
-    DeliveryStatusHistory.objects.create(
-        delivery=delivery,
-        previous_status=previous_status,
-        new_status=delivery.status,
-        actor=customer,
-    )
+    try:
+        order.delivery = cancel_customer_delivery(order.delivery.pk, actor=customer, allow_replay=False)
+    except DeliveryConflict as exc:
+        raise OrderNotCancellable from exc
     return order

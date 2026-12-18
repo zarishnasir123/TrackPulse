@@ -10,8 +10,10 @@
         "GET orders/", "POST orders/", "GET riders/me/", "PATCH riders/me/",
         "POST riders/me/go-online/", "POST riders/me/go-offline/",
         submitLocation, "GET riders/offers/", "GET riders/offers/active/",
+        "GET rider/deliveries/", "GET rider/deliveries/active/",
         "GET dispatch/orders/", "GET dispatch/riders/",
-        "POST dispatch/routes/preview/", "GET dispatch/jobs/", "GET dispatch/escalated/"
+        "POST dispatch/routes/preview/", "GET dispatch/jobs/", "GET dispatch/escalated/",
+        "GET dispatcher/delivery-exceptions/"
     ]);
     const csrfOperations = new Set([
         "POST auth/register/", "POST auth/login/", "POST auth/refresh/",
@@ -21,6 +23,10 @@
         "POST dispatch/routes/preview/"
     ]);
     const riderOffer = /^riders\/offers\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\/(?:(accept|reject)\/)?$/;
+    const riderDeliveryRead = /^rider\/deliveries\/[0-9]+\/(?:history\/)?$/;
+    const riderDeliveryWrite = /^rider\/deliveries\/[0-9]+\/(?:start-pickup|arrive-pickup|confirm-pickup|start-transit|arrive-dropoff|complete|report-exception|start-return|confirm-return)\/$/;
+    const customerDeliveryWrite = /^customer\/deliveries\/[0-9]+\/(?:cancel|verification\/generate)\/$/;
+    const dispatcherExceptionDecision = /^dispatcher\/exceptions\/[0-9]+\/resolve\/$/;
     const orderDetails = /^orders\/[0-9]+\/$/;
     const orderCancellation = /^orders\/[0-9]+\/cancel\/$/;
     const deliveryCandidates = /^dispatch\/deliveries\/[0-9]+\/candidates\/$/;
@@ -120,13 +126,19 @@
             const offerRoute = riderOffer.exec(route);
             const readsRiderOffer = method === "GET" && offerRoute && !offerRoute[1];
             const respondsToOffer = method === "POST" && Boolean(offerRoute?.[1]);
+            const readsRiderDelivery = method === "GET" && riderDeliveryRead.test(route);
+            const executesRiderDelivery = method === "POST" && riderDeliveryWrite.test(route);
+            const updatesCustomerDelivery = method === "POST" && customerDeliveryWrite.test(route);
+            const resolvesException = method === "POST" && dispatcherExceptionDecision.test(route);
             const readsCandidates = method === "GET" && deliveryCandidates.test(route);
             const readsDispatchJob = method === "GET" && dispatchJob.test(route);
             const retriesDispatch = method === "POST" && dispatchRetry.test(route);
             const needsBearer = bearerOperations.has(operation) || revokesSession || cancelsOrder ||
-                readsOrder || readsRiderOffer || respondsToOffer || readsCandidates || readsDispatchJob || retriesDispatch;
+                readsOrder || readsRiderOffer || respondsToOffer || readsRiderDelivery ||
+                executesRiderDelivery || updatesCustomerDelivery || readsCandidates || readsDispatchJob ||
+                retriesDispatch || resolvesException;
             const needsCsrf = csrfOperations.has(operation) || revokesSession || cancelsOrder ||
-                respondsToOffer || retriesDispatch;
+                respondsToOffer || executesRiderDelivery || updatesCustomerDelivery || retriesDispatch || resolvesException;
             request.credentials = needsCsrf || operation === "GET auth/csrf/" ? "same-origin" : "omit";
             if (!needsBearer) {
                 setHeader(request, "Authorization");

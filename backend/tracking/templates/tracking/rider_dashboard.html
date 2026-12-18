@@ -7,6 +7,7 @@
     <meta name="color-scheme" content="light">
     <title>Rider dashboard | TrackPulse</title>
     <link rel="stylesheet" href="{% static 'tracking/rider_dashboard.css' %}">
+    <script defer src="{% static 'tracking/dashboard_requests.js' %}"></script>
     <script defer src="{% static 'tracking/rider_dashboard.js' %}"></script>
 </head>
 <body>
@@ -14,7 +15,11 @@
           data-csrf-url="{% url 'accounts:csrf' %}"
           data-login-url="{% url 'accounts:login' %}"
           data-refresh-url="{% url 'accounts:refresh' %}"
+          data-me-url="{% url 'accounts:me' %}"
           data-logout-url="{% url 'accounts:logout' %}"
+          data-active-delivery-url="{% url 'rider-deliveries:active' %}"
+          data-location-url="{% url 'tracking:location' %}"
+          data-profile-url="{% url 'tracking:me' %}"
           data-offer-url="{% url 'tracking:active-offer' %}"
           data-accept-offer-url="{% url 'tracking:accept-offer' offer_id='00000000-0000-0000-0000-000000000000' %}"
           data-reject-offer-url="{% url 'tracking:reject-offer' offer_id='00000000-0000-0000-0000-000000000000' %}"
@@ -31,9 +36,10 @@
             </div>
         </header>
 
-        <noscript><p class="feedback">Enable JavaScript to check for delivery offers.</p></noscript>
+        <noscript><p class="feedback">Enable JavaScript to manage your rider deliveries and offers.</p></noscript>
         <p class="feedback" id="session-feedback" role="alert" hidden></p>
         <p class="offer-feedback" id="offer-response-feedback" role="status"></p>
+        <p class="offer-feedback" id="delivery-execution-feedback" role="status"></p>
 
         <form class="panel sign-in" id="rider-sign-in" method="post" aria-labelledby="sign-in-heading" hidden>
             <h2 id="sign-in-heading">Sign in as a rider</h2>
@@ -49,8 +55,86 @@
             <button class="button button-primary" type="submit">Sign in</button>
         </form>
 
+        <section class="panel" id="active-delivery" aria-labelledby="active-delivery-heading" hidden>
+            <header class="offer-header">
+                <div>
+                    <p class="offer-label">Active delivery</p>
+                    <h2 id="active-delivery-heading">Delivery <span id="active-delivery-id"></span></h2>
+                </div>
+                <div class="offer-time">
+                    <span class="metric-label">Delivery status</span>
+                    <strong id="active-delivery-status"></strong>
+                </div>
+            </header>
+            <dl class="metrics delivery-addresses">
+                <div>
+                    <dt>Pickup address</dt>
+                    <dd id="active-pickup-address"></dd>
+                </div>
+                <div>
+                    <dt>Drop-off address</dt>
+                    <dd id="active-dropoff-address"></dd>
+                </div>
+                <div class="delivery-instructions" id="active-instructions-row" hidden>
+                    <dt>Delivery instructions</dt>
+                    <dd id="active-instructions"></dd>
+                </div>
+            </dl>
+            <p class="delivery-requirement" id="delivery-action-requirement" hidden></p>
+            <fieldset class="offer-actions" id="delivery-execution-actions" aria-label="Delivery actions" hidden disabled>
+                <div class="offer-buttons">
+                    <button class="button button-primary" type="button" data-action="start-pickup"
+                            data-url="{% url 'rider-deliveries:start-pickup' delivery_id=0 %}" hidden>Start pickup journey</button>
+                    <button class="button button-primary" type="button" data-action="arrive-pickup"
+                            data-url="{% url 'rider-deliveries:arrive-pickup' delivery_id=0 %}" hidden>Arrived at pickup</button>
+                    <button class="button button-primary" type="button" data-action="confirm-pickup"
+                            data-url="{% url 'rider-deliveries:confirm-pickup' delivery_id=0 %}" hidden>Confirm pickup</button>
+                    <button class="button button-primary" type="button" data-action="start-transit"
+                            data-url="{% url 'rider-deliveries:start-transit' delivery_id=0 %}" hidden>Start transit</button>
+                    <button class="button button-primary" type="button" data-action="arrive-dropoff"
+                            data-url="{% url 'rider-deliveries:arrive-dropoff' delivery_id=0 %}" hidden>Arrived at drop-off</button>
+                    <button class="button button-primary" type="button" data-action="start-return"
+                            data-url="{% url 'rider-deliveries:start-return' delivery_id=0 %}" hidden>Start parcel return</button>
+                </div>
+                <form class="verification-form" id="complete-delivery-form" method="post" hidden>
+                    <div class="field">
+                        <label for="delivery-otp">Customer's six-digit code</label>
+                        <input id="delivery-otp" name="otp" type="text" inputmode="numeric" autocomplete="off"
+                               pattern="[0-9]{6}" maxlength="6" required>
+                    </div>
+                    <button class="button button-primary" type="submit" data-action="complete"
+                            data-url="{% url 'rider-deliveries:complete' delivery_id=0 %}" hidden>Verify and complete delivery</button>
+                </form>
+                <form class="delivery-action-form" id="report-exception-form" method="post" hidden>
+                    <div class="field">
+                        <label for="exception-reason">Delivery problem</label>
+                        <select id="exception-reason" name="reason_code" required>
+                            <option value="">Choose a reason</option>
+                            {% for value, label in exception_reason_choices %}
+                                <option value="{{ value }}">{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="exception-description">Details (optional)</label>
+                        <textarea id="exception-description" name="description" rows="2" maxlength="500"></textarea>
+                    </div>
+                    <button class="button button-secondary" type="submit" data-action="report-exception"
+                            data-url="{% url 'rider-deliveries:report-exception' delivery_id=0 %}" hidden>Report delivery problem</button>
+                </form>
+                <form class="delivery-action-form" id="confirm-return-form" method="post" hidden>
+                    <label class="checkbox-field" for="handover-confirmed">
+                        <input id="handover-confirmed" name="handover_confirmed" type="checkbox" required>
+                        I handed the parcel back at the pickup location.
+                    </label>
+                    <button class="button button-primary" type="submit" data-action="confirm-return"
+                            data-url="{% url 'rider-deliveries:confirm-return' delivery_id=0 %}" hidden>Verify GPS and confirm return</button>
+                </form>
+            </fieldset>
+        </section>
+
         <section class="panel empty-state" id="offer-placeholder" aria-label="Delivery offers">
-            <h2 id="offer-placeholder-title">Checking for offers</h2>
+            <h2 id="offer-placeholder-title">Checking assignments</h2>
         </section>
 
         <section class="panel offer" id="pending-offer" aria-labelledby="offer-heading" hidden>

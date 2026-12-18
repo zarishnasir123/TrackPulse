@@ -20,7 +20,9 @@ class DispatchJob(models.Model):
         AUTOMATIC = "AUTOMATIC", "Automatic"
         MANUAL = "MANUAL", "Manual"
 
-    delivery = models.OneToOneField("orders.Delivery", on_delete=models.CASCADE, related_name="dispatch_job")
+    FINAL_STATUSES = (Status.ASSIGNED, Status.CANCELLED)
+
+    delivery = models.ForeignKey("orders.Delivery", on_delete=models.CASCADE, related_name="dispatch_jobs")
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
     mode = models.CharField(max_length=9, choices=Mode.choices, default=Mode.AUTOMATIC)
     attempt_count = models.PositiveIntegerField(default=0)
@@ -47,6 +49,11 @@ class DispatchJob(models.Model):
             ),
         ]
         constraints = [
+            models.UniqueConstraint(
+                fields=("delivery",),
+                condition=~models.Q(status__in=("ASSIGNED", "CANCELLED")),
+                name="dispatch_one_open_job_per_delivery",
+            ),
             models.CheckConstraint(
                 condition=models.Q(status__in=(
                     "PENDING", "SEARCHING", "CANDIDATE_READY", "WAITING_FOR_RESPONSE",

@@ -1,13 +1,21 @@
-from .models import Order
+from .lifecycle import can_cancel_delivery
+from .models import Delivery, Order
 
 
 def orders_with_delivery():
     return Order.objects.select_related("delivery").filter(delivery__isnull=False)
 
 
-def serialize_order(order, *, include_history=False):
-    delivery = order.delivery
-    delivery_data = {
+def deliveries_for_rider(user):
+    return (
+        Delivery.objects.filter(assigned_rider__user_id=user.pk)
+        .select_related("order")
+        .order_by("-assigned_at", "-id")
+    )
+
+
+def serialize_delivery(delivery):
+    return {
         "id": delivery.pk,
         "status": delivery.status,
         "created_at": delivery.created_at,
@@ -16,7 +24,17 @@ def serialize_order(order, *, include_history=False):
         "picked_up_at": delivery.picked_up_at,
         "delivered_at": delivery.delivered_at,
         "cancelled_at": delivery.cancelled_at,
+        "returned_at": delivery.returned_at,
+        "can_cancel": can_cancel_delivery(
+            delivery.status, picked_up_at=delivery.picked_up_at,
+            assigned_rider_id=delivery.assigned_rider_id, assigned_at=delivery.assigned_at,
+        ),
     }
+
+
+def serialize_order(order, *, include_history=False):
+    delivery = order.delivery
+    delivery_data = serialize_delivery(delivery)
     if include_history:
         delivery_data["status_history"] = [
             {

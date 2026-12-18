@@ -1,0 +1,65 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>Dispatcher dashboard | TrackPulse</title>
+    <link rel="stylesheet" href="{% static 'tracking/rider_dashboard.css' %}">
+    <script defer src="{% static 'tracking/dashboard_requests.js' %}"></script>
+    <script defer src="{% static 'tracking/dispatcher_dashboard.js' %}"></script>
+</head>
+<body>
+    <main class="dashboard" id="dispatcher-dashboard"
+          data-csrf-url="{% url 'accounts:csrf' %}"
+          data-login-url="{% url 'accounts:login' %}"
+          data-refresh-url="{% url 'accounts:refresh' %}"
+          data-me-url="{% url 'accounts:me' %}"
+          data-logout-url="{% url 'accounts:logout' %}"
+          data-exception-list-url="{% url 'dispatcher-exceptions:list' %}"
+          data-exception-resolve-url="{% url 'dispatcher-exceptions:resolve' exception_id=0 %}">
+        <header class="dashboard-header">
+            <div>
+                <div class="brand">TrackPulse</div>
+                <h1>Dispatcher dashboard</h1>
+            </div>
+            <div class="session-controls">
+                <a href="{% url 'core:api-docs' %}">API docs</a>
+                <p class="connection" id="dispatcher-connection" role="status">Checking session</p>
+                <button class="button button-secondary" id="dispatcher-sign-out" type="button" hidden>Sign out</button>
+            </div>
+        </header>
+
+        <noscript><p class="feedback">Enable JavaScript to review delivery exceptions.</p></noscript>
+        <p class="offer-feedback" id="dispatcher-feedback" role="status"></p>
+
+        <form class="panel sign-in" id="dispatcher-sign-in" method="post" aria-labelledby="dispatcher-sign-in-heading" hidden>
+            <h2 id="dispatcher-sign-in-heading">Sign in as a dispatcher</h2>
+            <div class="field">
+                <label for="dispatcher-email">Email</label>
+                <input id="dispatcher-email" name="email" type="email" autocomplete="username" maxlength="254" required>
+            </div>
+            <div class="field">
+                <label for="dispatcher-password">Password</label>
+                <input id="dispatcher-password" name="password" type="password" autocomplete="current-password" required>
+            </div>
+            <button class="button button-primary" type="submit">Sign in</button>
+        </form>
+
+        <section id="dispatcher-queue" aria-labelledby="dispatcher-queue-heading" hidden>
+            <div class="queue-heading">
+                <h2 id="dispatcher-queue-heading">Open delivery exceptions</h2>
+                <button class="button button-secondary" id="dispatcher-refresh" type="button">Refresh list</button>
+            </div>
+            <p class="panel empty-state" id="dispatcher-empty" hidden>No delivery exceptions are awaiting review.</p>
+            <div class="customer-orders" id="dispatcher-exceptions"></div>
+            <nav class="offer-buttons customer-pagination" id="dispatcher-pagination" aria-label="Exception pages" hidden>
+                <button class="button button-secondary" id="dispatcher-previous" type="button">Previous</button>
+                <span class="metric-label" id="dispatcher-page-number"></span>
+                <button class="button button-secondary" id="dispatcher-next" type="button">Next</button>
+            </nav>
+        </section>
+    </main>
+</body>
+</html>

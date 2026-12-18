@@ -21,23 +21,47 @@
     const pickupDistance = document.getElementById("pickup-distance");
     const travelDuration = document.getElementById("estimated-travel");
     const deliveryStatus = document.getElementById("delivery-status");
+    const deliveryPanel = document.getElementById("active-delivery");
+    const activeDeliveryId = document.getElementById("active-delivery-id");
+    const activeStatus = document.getElementById("active-delivery-status");
+    const pickupAddress = document.getElementById("active-pickup-address");
+    const dropoffAddress = document.getElementById("active-dropoff-address");
+    const instructionsRow = document.getElementById("active-instructions-row");
+    const instructions = document.getElementById("active-instructions");
+    const deliveryActions = document.getElementById("delivery-execution-actions");
+    const deliveryButtons = Array.from(deliveryActions.querySelectorAll("button"));
+    const deliveryFeedback = document.getElementById("delivery-execution-feedback");
+    const actionRequirement = document.getElementById("delivery-action-requirement");
+    const completeForm = document.getElementById("complete-delivery-form");
+    const deliveryCode = document.getElementById("delivery-otp");
+    const completeButton = completeForm.querySelector("button");
+    const exceptionForm = document.getElementById("report-exception-form");
+    const exceptionButton = exceptionForm.querySelector("button");
+    const returnForm = document.getElementById("confirm-return-form");
+    const returnButton = returnForm.querySelector("button");
+    const executionForms = [completeForm, exceptionForm, returnForm];
+    const locationActions = new Set(["arrive-pickup", "arrive-dropoff", "complete", "confirm-return"]);
+    const requirementsByStatus = {
+        EN_ROUTE_TO_PICKUP: "GPS verification is required to confirm pickup arrival.",
+        IN_TRANSIT: "GPS verification is required to confirm drop-off arrival.",
+        ARRIVED_AT_DROPOFF: "Proof of delivery is required to complete this delivery.",
+        DELIVERY_EXCEPTION: "Wait for the dispatcher to resolve the reported problem.",
+        RETURN_REQUIRED: "Return the parcel to the original pickup location.",
+        RETURNING: "GPS verification and handover confirmation are required to finish the return.",
+    };
     const distanceFormatter = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
 
     const pollInterval = Number(dashboard.dataset.pollIntervalMs);
     const readTimeout = 10000;
     const offerIdMarker = "00000000-0000-0000-0000-000000000000";
     const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
-    const requestOptions = {
-        cache: "no-store",
-        credentials: "same-origin",
-        mode: "same-origin",
-        redirect: "error",
-    };
+    const { dashboardRequests } = window.trackPulseDashboard;
+    const { post, read, withAuthLock } = dashboardRequests(dashboard.dataset.csrfUrl);
 
     let accessToken;
+    let currentUser;
     let authState = "restoring";
     let authActionPending = false;
-    let authQueue = Promise.resolve();
     let pageAway = false;
     let pollTimer;
     let countdownTimer;
@@ -45,6 +69,8 @@
     let offerWindow;
     let offerAction;
     let resolvedOfferId;
+    let activeDelivery;
+    let deliveryActionPending = false;
 
     function setText(element, value) {
         if (element.textContent !== value) {
@@ -62,10 +88,18 @@
         setText(actionFeedback, message);
     }
 
+    function setDeliveryFeedback(message, tone = "") {
+        deliveryFeedback.dataset.tone = tone;
+        setText(deliveryFeedback, message);
+    }
+
     function updateActionControls() {
-        offerActions.disabled = offerPanel.hidden || Boolean(offerAction) || authState !== "ready";
+        const unavailable = authState !== "ready" || authActionPending || offerAction || deliveryActionPending;
+        offerActions.disabled = offerPanel.hidden || Boolean(unavailable);
         offerActions.setAttribute("aria-busy", String(Boolean(offerAction)));
-        signOutButton.disabled = authActionPending || Boolean(offerAction);
+        deliveryActions.disabled = deliveryPanel.hidden || Boolean(unavailable);
+        deliveryActions.setAttribute("aria-busy", String(deliveryActionPending));
+        signOutButton.disabled = authActionPending || Boolean(offerAction) || deliveryActionPending;
     }
 
     function setConnection(message, tone = "") {
@@ -86,6 +120,28 @@
         placeholder.hidden = !message;
     }
 
+    function clearDelivery() {
+        activeDelivery = undefined;
+        deliveryPanel.hidden = true;
+        deliveryActions.hidden = true;
+        for (const form of executionForms) {
+            form.hidden = true;
+            form.reset();
+        }
+        setText(activeDeliveryId, "");
+        setText(activeStatus, "");
+        setText(pickupAddress, "");
+        setText(dropoffAddress, "");
+        setText(instructions, "");
+        instructionsRow.hidden = true;
+        setText(actionRequirement, "");
+        actionRequirement.hidden = true;
+        for (const button of deliveryButtons) {
+            button.hidden = true;
+        }
+        updateActionControls();
+    }
+
     function enterAuthState(nextState) {
         authState = nextState;
         signInForm.hidden = nextState !== "signed-out";
@@ -95,11 +151,14 @@
             resolvedOfferId = undefined;
             rejectionReason.value = "";
             setActionFeedback("");
+            setDeliveryFeedback("");
+            clearDelivery();
             clearOffer();
         }
 
         if (nextState === "signed-out") {
             accessToken = undefined;
+            currentUser = undefined;
             setConnection("Sign-in required");
         } else if (nextState === "blocked") {
             setConnection("Rider account required");
@@ -108,7 +167,7 @@
             setConnection("Rider profile required");
             setFeedback(sessionFeedback, "Open the API docs to get your rider profile, then reload this page.");
         } else {
-            setConnection("Checking for offers");
+            setConnection("Checking assignments");
         }
     }
 
@@ -119,40 +178,6 @@
         signInForm.setAttribute("aria-busy", String(pending));
     }
 
-    function withAuthLock(action) {
-        // A rotating refresh cookie is shared by all dashboard tabs.
-        const run = () => navigator.locks
-            ? navigator.locks.request("trackpulse-rider-auth", action)
-            : action();
-        const result = authQueue.then(run, run);
-        authQueue = result.catch(() => {});
-        return result;
-    }
-
-    async function postAuth(url, { body, token } = {}) {
-        const csrfResponse = await fetch(dashboard.dataset.csrfUrl, {
-            ...requestOptions,
-            headers: { Accept: "application/json" },
-        });
-        if (!csrfResponse.ok) {
-            throw new Error("CSRF request failed");
-        }
-        const csrf = await csrfResponse.json();
-        const headers = { Accept: "application/json", "X-CSRFToken": csrf.csrf_token };
-        if (body !== undefined) {
-            headers["Content-Type"] = "application/json";
-        }
-        if (token) {
-            headers.Authorization = "Bearer " + token;
-        }
-        return fetch(url, {
-            ...requestOptions,
-            method: "POST",
-            headers,
-            body: body === undefined ? undefined : JSON.stringify(body),
-        });
-    }
-
     function storeToken(data) {
         if (typeof data.access_token !== "string" || !data.access_token) {
             throw new Error("Invalid token response");
@@ -161,7 +186,7 @@
     }
 
     async function renewAccess() {
-        const response = await postAuth(dashboard.dataset.refreshUrl);
+        const response = await post(dashboard.dataset.refreshUrl);
         if (response.status === 401) {
             return false;
         }
@@ -169,6 +194,18 @@
             throw new Error("Session refresh failed");
         }
         storeToken(await response.json());
+        const identity = await read(dashboard.dataset.meUrl, undefined, accessToken);
+        if (identity.status === 401) {
+            return false;
+        }
+        if (!identity.ok) {
+            throw new Error("Account lookup failed");
+        }
+        const { user } = await identity.json();
+        if (!Number.isSafeInteger(user?.id) || (currentUser && currentUser.id !== user.id)) {
+            return false;
+        }
+        currentUser = user;
         return true;
     }
 
@@ -179,8 +216,8 @@
             }
             try {
                 if (await renewAccess()) {
-                    enterAuthState("ready");
-                    return true;
+                    enterAuthState(currentUser.role === "RIDER" ? "ready" : "blocked");
+                    return authState === "ready";
                 }
                 enterAuthState("signed-out");
             } catch {
@@ -191,23 +228,30 @@
         });
     }
 
-    async function getActiveOffer(controller) {
+    async function readDashboardResource(url, controller) {
         const startedAt = performance.now();
         const timeout = setTimeout(() => controller.abort("timeout"), readTimeout);
         try {
-            const response = await fetch(dashboard.dataset.offerUrl, {
-                ...requestOptions,
-                headers: {
-                    Accept: "application/json",
-                    Authorization: "Bearer " + accessToken,
-                },
-                signal: controller.signal,
-            });
+            const response = await read(url, controller.signal, accessToken);
             const data = response.ok ? await response.json() : null;
             return { status: response.status, data, startedAt };
         } finally {
             clearTimeout(timeout);
         }
+    }
+
+    async function readDashboard(controller) {
+        const delivery = await readDashboardResource(dashboard.dataset.activeDeliveryUrl, controller);
+        if (delivery.status !== 200 || delivery.data?.delivery !== null) {
+            return { ...delivery, resource: "delivery" };
+        }
+        const offer = await readDashboardResource(dashboard.dataset.offerUrl, controller);
+        return { ...offer, resource: "offer" };
+    }
+
+    function formatStatus(status) {
+        const readable = typeof status === "string" ? status.replaceAll("_", " ").toLowerCase() : "";
+        return readable ? readable[0].toUpperCase() + readable.slice(1) : "";
     }
 
     function formatDuration(seconds) {
@@ -223,7 +267,44 @@
         return minutes ? minutes + " min" : duration + " sec";
     }
 
+    function showActiveDelivery(delivery) {
+        if (!Number.isSafeInteger(delivery?.id) || delivery.id < 1 || typeof delivery.status !== "string"
+            || !Array.isArray(delivery.available_actions)) {
+            throw new Error("Invalid active delivery response");
+        }
+
+        if (activeDelivery?.id !== delivery.id || activeDelivery?.status !== delivery.status) {
+            for (const form of executionForms) {
+                form.reset();
+            }
+        }
+        activeDelivery = delivery;
+        offerWindow = undefined;
+        clearOffer();
+        setText(activeDeliveryId, "#" + delivery.id);
+        setText(activeStatus, formatStatus(delivery.status));
+        setText(pickupAddress, delivery.pickup_address || "");
+        setText(dropoffAddress, delivery.dropoff_address || "");
+        setText(instructions, delivery.delivery_instructions || "");
+        instructionsRow.hidden = !delivery.delivery_instructions;
+
+        for (const button of deliveryButtons) {
+            button.hidden = !delivery.available_actions.includes(button.dataset.action);
+        }
+        deliveryActions.hidden = deliveryButtons.every((button) => button.hidden);
+        completeForm.hidden = completeButton.hidden;
+        exceptionForm.hidden = exceptionButton.hidden;
+        returnForm.hidden = returnButton.hidden;
+        const requirement = requirementsByStatus[delivery.status];
+        setText(actionRequirement, requirement || "");
+        actionRequirement.hidden = !requirement;
+        deliveryPanel.hidden = false;
+        updateActionControls();
+        setConnection("Delivery active", "live");
+    }
+
     function showActiveOffer(offer, startedAt) {
+        clearDelivery();
         if (offer === null) {
             offerWindow = undefined;
             clearOffer("No pending offer");
@@ -260,10 +341,7 @@
         const pickup = offer.pickup_distance_km;
         setText(pickupDistance, Number.isFinite(pickup) ? distanceFormatter.format(pickup) + " km" : "—");
         setText(travelDuration, formatDuration(offer.estimated_duration_seconds));
-        const status = typeof offer.delivery_status === "string"
-            ? offer.delivery_status.replaceAll("_", " ").toLowerCase()
-            : "";
-        setText(deliveryStatus, status ? status[0].toUpperCase() + status.slice(1) : "—");
+        setText(deliveryStatus, formatStatus(offer.delivery_status) || "\u2014");
         placeholder.hidden = true;
         offerPanel.hidden = false;
         updateActionControls();
@@ -288,7 +366,7 @@
     }
 
     function canPoll() {
-        return !document.hidden && !pageAway && !authActionPending && !offerAction
+        return !document.hidden && !pageAway && !authActionPending && !offerAction && !deliveryActionPending
             && (authState === "ready" || authState === "restoring");
     }
 
@@ -306,6 +384,7 @@
 
     function pause() {
         stopPolling();
+        clearDelivery();
         clearOffer();
     }
 
@@ -323,13 +402,14 @@
             if (controller.signal.aborted) {
                 return;
             }
-            let result = await getActiveOffer(controller);
+            let result = await readDashboard(controller);
             if (result.status === 401) {
-                clearOffer("Checking for offers");
+                clearDelivery();
+                clearOffer("Checking assignments");
                 if (!await refreshForPolling(controller.signal) || controller.signal.aborted) {
                     return;
                 }
-                result = await getActiveOffer(controller);
+                result = await readDashboard(controller);
             }
             if (controller.signal.aborted) {
                 return;
@@ -341,13 +421,18 @@
             } else if (result.status === 404) {
                 enterAuthState("missing-profile");
             } else if (result.status === 200) {
-                showActiveOffer(result.data?.offer, result.startedAt);
+                if (result.resource === "delivery") {
+                    showActiveDelivery(result.data?.delivery);
+                } else {
+                    showActiveOffer(result.data?.offer, result.startedAt);
+                }
             } else {
-                throw new Error("Offer request failed");
+                throw new Error("Dashboard request failed");
             }
         } catch {
             if ((!controller.signal.aborted || controller.signal.reason === "timeout") && canPoll()) {
-                clearOffer("Offer updates unavailable");
+                clearDelivery();
+                clearOffer("Updates unavailable");
                 setConnection("Reconnecting");
             }
         } finally {
@@ -364,18 +449,18 @@
         setActionFeedback(message, tone);
     }
 
-    async function sendOfferResponse(url, body) {
+    async function authenticatedPost(url, body) {
         return withAuthLock(async () => {
-            let response = await postAuth(url, { token: accessToken, body });
-            if (response.status === 401 && await renewAccess()) {
-                response = await postAuth(url, { token: accessToken, body });
+            let response = await post(url, { bearer: accessToken, body });
+            if (response.status === 401 && await renewAccess() && currentUser.role === "RIDER") {
+                response = await post(url, { bearer: accessToken, body });
             }
             return response;
         });
     }
 
     async function respondToOffer(action) {
-        if (offerAction || authActionPending || authState !== "ready" || !offerWindow
+        if (offerAction || deliveryActionPending || authActionPending || authState !== "ready" || !offerWindow
             || offerPanel.hidden || document.hidden || pageAway) {
             return;
         }
@@ -395,7 +480,7 @@
         updateActionControls();
         setActionFeedback("Sending your response");
         try {
-            const response = await sendOfferResponse(url, body);
+            const response = await authenticatedPost(url, body);
             if (response.status === 401) {
                 enterAuthState("signed-out");
                 setFeedback(signInFeedback, "Sign in to check your offer.");
@@ -427,6 +512,204 @@
         }
     }
 
+    class LocationUnavailable extends Error {}
+
+    function currentLocation() {
+        if (!navigator.geolocation) {
+            return Promise.reject(new LocationUnavailable("Enable location access in a secure browser to continue."));
+        }
+        return new Promise((resolve, reject) => {
+            navigator.geolocation.getCurrentPosition(
+                (position) => {
+                    const { latitude, longitude, accuracy } = position.coords;
+                    const observedAt = new Date(position.timestamp);
+                    if (!Number.isFinite(latitude) || Math.abs(latitude) > 90 || !Number.isFinite(longitude)
+                        || Math.abs(longitude) > 180 || !Number.isFinite(accuracy) || accuracy < 0
+                        || !Number.isFinite(observedAt.getTime())) {
+                        reject(new LocationUnavailable("Your device returned an invalid location. Try again."));
+                        return;
+                    }
+                    resolve({
+                        latitude: latitude.toFixed(6),
+                        longitude: longitude.toFixed(6),
+                        recorded_at: observedAt.toISOString(),
+                        accuracy_meters: accuracy,
+                    });
+                },
+                (error) => {
+                    const messages = {
+                        1: "Location access was denied. Allow it in your browser and try again.",
+                        2: "Your location is unavailable. Check that device location is enabled and try again.",
+                        3: "Couldn't get a location in time. Try again where GPS reception is stronger.",
+                    };
+                    reject(new LocationUnavailable(messages[error.code] || "Couldn't get your location. Try again."));
+                },
+                { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 },
+            );
+        });
+    }
+
+    async function readActionError(response) {
+        const data = await response.json().catch(() => ({}));
+        return data?.error;
+    }
+
+    function actionErrorMessage(error, fallback) {
+        const message = typeof error?.message === "string" ? error.message : fallback;
+        const remainingAttempts = error?.fields?.remaining_attempts?.[0];
+        if (error?.code === "invalid_otp" && /^[0-9]+$/.test(remainingAttempts ?? "")) {
+            return message + " Attempts remaining: " + remainingAttempts + ".";
+        }
+        if (error?.code === "validation_error") {
+            const fieldError = Object.values(error.fields || {}).flat()
+                .find((detail) => typeof detail === "string");
+            return fieldError || message;
+        }
+        return message;
+    }
+
+    function deliverySignInRequired() {
+        enterAuthState("signed-out");
+        setFeedback(signInFeedback, "Sign in to continue your delivery.");
+    }
+
+    async function deliveredMessage(deliveryId) {
+        const message = "Delivery #" + deliveryId + " confirmed delivered.";
+        try {
+            const result = await readDashboardResource(dashboard.dataset.profileUrl, new AbortController());
+            const availability = formatStatus(result.data?.rider?.availability_status);
+            return availability ? message + " Rider availability: " + availability + "." : message;
+        } catch {
+            return message;
+        }
+    }
+
+    async function advanceDelivery(button) {
+        if (deliveryActionPending || offerAction || authActionPending || authState !== "ready"
+            || deliveryPanel.hidden || document.hidden || pageAway
+            || !activeDelivery?.available_actions.includes(button.dataset.action)) {
+            return;
+        }
+
+        const action = button.dataset.action;
+        let body;
+        if (action === "complete") {
+            const otp = deliveryCode.value;
+            if (!/^[0-9]{6}$/.test(otp)) {
+                setDeliveryFeedback("Enter the customer's six-digit code.", "error");
+                return;
+            }
+            body = { otp };
+            deliveryCode.value = "";
+        } else if (action === "report-exception") {
+            const fields = new FormData(exceptionForm);
+            const reasonCode = fields.get("reason_code");
+            if (!reasonCode) {
+                setDeliveryFeedback("Choose a reason for the delivery problem.", "error");
+                return;
+            }
+            body = { reason_code: reasonCode, description: fields.get("description").trim() };
+        } else if (action === "confirm-return") {
+            if (!returnForm.elements.handover_confirmed.checked) {
+                setDeliveryFeedback("Confirm the parcel handover before completing the return.", "error");
+                return;
+            }
+            body = { handover_confirmed: true };
+        }
+
+        const deliveryId = activeDelivery.id;
+        const url = button.dataset.url.replace(/\/0\/(?=[^/]+\/$)/, "/" + deliveryId + "/");
+        deliveryActionPending = true;
+        stopPolling();
+        updateActionControls();
+        setDeliveryFeedback("Updating delivery");
+
+        try {
+            if (locationActions.has(action)) {
+                setDeliveryFeedback("Checking your location");
+                const position = await currentLocation();
+                if (document.hidden || pageAway) {
+                    setDeliveryFeedback("");
+                    return;
+                }
+                const saved = await authenticatedPost(dashboard.dataset.locationUrl, position);
+                if (saved.status === 401) {
+                    deliverySignInRequired();
+                    return;
+                }
+                if (!saved.ok) {
+                    const error = await readActionError(saved);
+                    // A repeated fix cannot replace stored GPS. The action still checks the stored fix.
+                    if (saved.status !== 409 || error?.code !== "stale_location") {
+                        setDeliveryFeedback(actionErrorMessage(error, "Couldn't send your location. Try again."), "error");
+                        return;
+                    }
+                }
+                if (document.hidden || pageAway) {
+                    setDeliveryFeedback("");
+                    return;
+                }
+                setDeliveryFeedback("Updating delivery");
+            }
+
+            const response = await authenticatedPost(url, body);
+            if (response.status === 401) {
+                deliverySignInRequired();
+            } else if (!response.ok) {
+                if (response.status === 404 || response.status === 409) {
+                    clearDelivery();
+                }
+                const fallback = response.status === 429
+                    ? "Too many attempts. Wait a moment before trying again."
+                    : "We couldn't complete the delivery action.";
+                setDeliveryFeedback(actionErrorMessage(await readActionError(response), fallback), "error");
+            } else {
+                const { delivery } = await response.json();
+                if (delivery !== null && delivery?.id !== deliveryId) {
+                    throw new Error("Unexpected delivery response");
+                }
+                if (delivery?.status === "DELIVERED") {
+                    clearDelivery();
+                    setDeliveryFeedback(await deliveredMessage(deliveryId), "success");
+                } else if (delivery?.status === "RETURNED") {
+                    clearDelivery();
+                    setDeliveryFeedback("Delivery #" + deliveryId + " confirmed returned.", "success");
+                } else {
+                    if (delivery === null) {
+                        clearDelivery();
+                    } else if (!document.hidden && !pageAway) {
+                        showActiveDelivery(delivery);
+                    }
+                    const updatedStatus = delivery ? " to " + formatStatus(delivery.status) : "";
+                    setDeliveryFeedback("Delivery #" + deliveryId + " updated" + updatedStatus + ".", "success");
+                }
+            }
+        } catch (error) {
+            if (error instanceof LocationUnavailable) {
+                setDeliveryFeedback(error.message, "error");
+            } else {
+                clearDelivery();
+                setDeliveryFeedback("We couldn't confirm the delivery update.", "error");
+            }
+        } finally {
+            deliveryActionPending = false;
+            updateActionControls();
+            queuePoll(0);
+        }
+    }
+
+    for (const button of deliveryButtons) {
+        if (button.type === "button") {
+            button.addEventListener("click", () => advanceDelivery(button));
+        }
+    }
+    for (const form of executionForms) {
+        form.addEventListener("submit", (event) => {
+            event.preventDefault();
+            advanceDelivery(form.querySelector("button"));
+        });
+    }
+
     acceptButton.addEventListener("click", () => respondToOffer("accept"));
     rejectButton.addEventListener("click", () => respondToOffer("reject"));
 
@@ -442,7 +725,7 @@
         signInForm.elements.password.value = "";
         try {
             await withAuthLock(async () => {
-                const response = await postAuth(dashboard.dataset.loginUrl, {
+                const response = await post(dashboard.dataset.loginUrl, {
                     body: { email: form.get("email"), password: form.get("password") },
                 });
                 if (response.status === 401) {
@@ -457,9 +740,13 @@
                     throw new Error("Sign-in request failed");
                 }
                 const data = await response.json();
+                if (!Number.isSafeInteger(data.user?.id)) {
+                    throw new Error("Invalid account response");
+                }
                 storeToken(data);
+                currentUser = data.user;
                 signInForm.reset();
-                enterAuthState(data.user?.role === "RIDER" ? "ready" : "blocked");
+                enterAuthState(currentUser.role === "RIDER" ? "ready" : "blocked");
             });
         } catch {
             setFeedback(signInFeedback, "We couldn't sign you in. Try again.");
@@ -470,7 +757,7 @@
     });
 
     signOutButton.addEventListener("click", async () => {
-        if (authActionPending || offerAction) {
+        if (authActionPending || offerAction || deliveryActionPending) {
             return;
         }
         setAuthPending(true);
@@ -479,13 +766,13 @@
         setConnection("Signing out");
         try {
             await withAuthLock(async () => {
-                let response = await postAuth(dashboard.dataset.logoutUrl, { token: accessToken });
+                let response = await post(dashboard.dataset.logoutUrl, { bearer: accessToken });
                 if (response.status === 401) {
                     if (!await renewAccess()) {
                         enterAuthState("signed-out");
                         return;
                     }
-                    response = await postAuth(dashboard.dataset.logoutUrl, { token: accessToken });
+                    response = await post(dashboard.dataset.logoutUrl, { bearer: accessToken });
                 }
                 if (!response.ok) {
                     throw new Error("Sign-out request failed");

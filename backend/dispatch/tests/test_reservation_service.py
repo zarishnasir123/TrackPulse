@@ -12,7 +12,7 @@ from django.utils import timezone
 from accounts.models import RiderProfile, User
 from dispatch.models import DeliveryOffer, DispatchAttempt, DispatchJob, RiderReservation
 from dispatch.reservation_service import ReservationConflict, ReservationNotFound, reserve_rider
-from orders.models import Delivery, Order
+from orders.models import ACTIVE_DELIVERY_STATUSES, Delivery, Order
 from tracking.models import LatestRiderLocation
 
 
@@ -234,9 +234,13 @@ class ReserveRiderTests(TestCase):
         assigned = create_delivery(
             self.customer, assigned_rider=self.rider, assigned_at=self.now, status=Delivery.Status.ASSIGNED,
         )
-        for status in (Delivery.Status.ASSIGNED, Delivery.Status.PICKED_UP, Delivery.Status.IN_TRANSIT):
+        for status in ACTIVE_DELIVERY_STATUSES:
             with self.subTest(status=status):
-                Delivery.objects.filter(pk=assigned.pk).update(status=status)
+                Delivery.objects.filter(pk=assigned.pk).update(
+                    status=status, picked_up_at=self.now if status in (
+                        Delivery.Status.RETURN_REQUIRED, Delivery.Status.RETURNING,
+                    ) else None,
+                )
                 self.assert_conflict("rider_has_active_delivery")
         self.assertFalse(RiderReservation.objects.exists())
 

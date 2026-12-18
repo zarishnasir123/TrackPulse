@@ -8,6 +8,8 @@ class RiderLocation(models.Model):
     latitude = models.DecimalField(max_digits=9, decimal_places=6)
     longitude = models.DecimalField(max_digits=9, decimal_places=6)
     recorded_at = models.DateTimeField()
+    received_at = models.DateTimeField(blank=True, editable=False, null=True)
+    accuracy_meters = models.FloatField(blank=True, null=True)
 
     class Meta:
         constraints = [
@@ -22,6 +24,12 @@ class RiderLocation(models.Model):
                 condition=models.Q(longitude__range=(-180, 180)),
                 name="rider_location_valid_longitude",
             ),
+            models.CheckConstraint(
+                condition=models.Q(accuracy_meters__isnull=True) | models.Q(
+                    accuracy_meters__gt=0, accuracy_meters__lt=float("inf"),
+                ),
+                name="rider_location_valid_accuracy",
+            ),
         ]
 
 
@@ -35,6 +43,8 @@ class LatestRiderLocation(models.Model):
     latitude = models.DecimalField(max_digits=9, decimal_places=6)
     longitude = models.DecimalField(max_digits=9, decimal_places=6)
     recorded_at = models.DateTimeField()
+    received_at = models.DateTimeField(blank=True, editable=False, null=True)
+    accuracy_meters = models.FloatField(blank=True, null=True)
 
     class Meta:
         constraints = [
@@ -45,5 +55,11 @@ class LatestRiderLocation(models.Model):
             models.CheckConstraint(
                 condition=models.Q(longitude__range=(-180, 180)),
                 name="latest_rider_location_valid_longitude",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(accuracy_meters__isnull=True) | models.Q(
+                    accuracy_meters__gt=0, accuracy_meters__lt=float("inf"),
+                ),
+                name="latest_rider_location_valid_accuracy",
             ),
         ]

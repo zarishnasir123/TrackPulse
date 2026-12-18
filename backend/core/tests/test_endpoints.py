@@ -5,6 +5,8 @@ from django.db import DatabaseError
 from django.test import SimpleTestCase, TestCase
 from django.urls import resolve, reverse
 
+from orders.models import Delivery
+
 
 class HealthDatabaseTests(TestCase):
     def test_health_reports_database_connected(self):
@@ -67,6 +69,39 @@ class CoreEndpointTests(SimpleTestCase):
         security = schema["paths"][reverse("accounts:me")]["get"]["security"]
         self.assertIn({"bearerAuth": []}, security)
         self.assertEqual(schema["components"]["securitySchemes"]["bearerAuth"]["scheme"], "bearer")
+
+    def test_swagger_uses_all_delivery_statuses_in_responses_and_filters(self):
+        components = self.openapi_schema()["components"]
+        statuses = Delivery.Status.values
+        self.assertEqual(components["schemas"]["DeliveryStatus"]["enum"], statuses)
+        self.assertEqual(
+            components["schemas"]["RiderDeliveryHistoryEvent"]["properties"]["previous_status"]["enum"],
+            [*statuses, None],
+        )
+        self.assertEqual(
+            components["schemas"]["DeliveryStatusEvent"]["properties"]["previous_status"]["enum"],
+            [*statuses, None],
+        )
+        self.assertEqual(
+            components["parameters"]["DispatchStatusFilter"]["schema"]["enum"],
+            [*statuses, "ALL"],
+        )
+
+    def test_exception_workflow_schema_matches_routes_and_permissions(self):
+        schema = self.openapi_schema()
+        for name, parameter, method in (
+            ("customer-deliveries:cancel", "delivery_id", "post"),
+            ("rider-deliveries:report-exception", "delivery_id", "post"),
+            ("rider-deliveries:start-return", "delivery_id", "post"),
+            ("rider-deliveries:confirm-return", "delivery_id", "post"),
+            ("dispatcher-exceptions:list", None, "get"),
+            ("dispatcher-exceptions:resolve", "exception_id", "post"),
+        ):
+            with self.subTest(name=name):
+                url = reverse(name, kwargs={parameter: 123} if parameter else {}).replace("123", "{id}")
+                operation = schema["paths"][url][method]
+                expected = {"bearerAuth": [], "csrfToken": []} if method == "post" else {"bearerAuth": []}
+                self.assertIn(expected, operation["security"])
 
     def test_swagger_dispatch_examples_share_a_pickup_and_rider_position(self):
         schema = self.openapi_schema()

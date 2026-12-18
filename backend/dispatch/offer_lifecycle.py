@@ -2,11 +2,13 @@ import logging
 from dataclasses import dataclass
 from functools import partial
 
+from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
 
 from accounts.models import RiderProfile
+from orders.delivery_transitions import append_delivery_history
 from orders.models import ACTIVE_DELIVERY_STATUSES, Delivery, DeliveryStatusHistory
 
 from .models import DeliveryOffer, DispatchJob, RiderReservation
@@ -16,7 +18,7 @@ from .services import cancel_locked_job, schedule_dispatch_retry, set_job_state
 
 logger = logging.getLogger(__name__)
 _RESPONSE_STATES = (DispatchJob.Status.WAITING_FOR_RESPONSE, DispatchJob.Status.CANDIDATE_READY)
-_SETTLED_ASSIGNMENT_STATES = (*ACTIVE_DELIVERY_STATUSES, Delivery.Status.DELIVERED)
+_SETTLED_ASSIGNMENT_STATES = (*ACTIVE_DELIVERY_STATUSES, Delivery.Status.DELIVERED, Delivery.Status.RETURNED, Delivery.Status.CANCELLED)
 
 
 class OfferNotFound(Exception):
@@ -152,10 +154,13 @@ def _accept_locked_offer(resources, now):
     delivery.assigned_at = now
     delivery.status = Delivery.Status.ASSIGNED
     delivery.save(update_fields=("assigned_rider", "assigned_at", "status"))
-    DeliveryStatusHistory.objects.create(
-        delivery=delivery, previous_status=Delivery.Status.PLACED, new_status=Delivery.Status.ASSIGNED,
-        actor_id=rider.user_id,
-    )
+    try:
+        append_delivery_history(
+            delivery, Delivery.Status.PLACED, source=DeliveryStatusHistory.Source.RIDER,
+            actor=rider.user, occurred_at=now,
+        )
+    except PermissionDenied as exc:
+        raise OfferConflict("rider_not_eligible") from exc
     rider.availability_status = RiderProfile.AvailabilityStatus.BUSY
     rider.save(update_fields=("availability_status", "updated_at"))
     reservation.status = RiderReservation.Status.CONSUMED
@@ -164,6 +169,7 @@ def _accept_locked_offer(resources, now):
     offer.status = DeliveryOffer.Status.ACCEPTED
     offer.responded_at = now
     offer.save(update_fields=("status", "responded_at"))
+    delivery.assignment_history.create(rider=rider, dispatch_job=job, assigned_at=now)
     set_job_state(job, DispatchJob.Status.ASSIGNED)
     _log_transition("delivery_offer_accepted", resources)
     return offer

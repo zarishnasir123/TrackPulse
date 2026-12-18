@@ -210,6 +210,38 @@ if (
     raise ImproperlyConfigured("TrackPulse geospatial limits must be positive.")
 
 
+# Delivery arrival checks are independent of dispatch candidate freshness.
+try:
+    TRACKPULSE_GEOFENCE_RADIUS_METERS = float(os.getenv("TRACKPULSE_GEOFENCE_RADIUS_METERS", "100"))
+    TRACKPULSE_GEOFENCE_MAX_AGE_SECONDS = int(os.getenv("TRACKPULSE_GEOFENCE_MAX_AGE_SECONDS", "30"))
+    TRACKPULSE_GEOFENCE_MAX_ACCURACY_METERS = float(os.getenv("TRACKPULSE_GEOFENCE_MAX_ACCURACY_METERS", "50"))
+    TRACKPULSE_POD_EXPIRY_SECONDS = int(os.getenv("TRACKPULSE_POD_EXPIRY_SECONDS", "300"))
+    TRACKPULSE_POD_MAX_ATTEMPTS = int(os.getenv("TRACKPULSE_POD_MAX_ATTEMPTS", "5"))
+    TRACKPULSE_POD_GENERATION_LIMIT = int(os.getenv("TRACKPULSE_POD_GENERATION_LIMIT", "3"))
+    TRACKPULSE_POD_RATE_WINDOW_SECONDS = int(os.getenv("TRACKPULSE_POD_RATE_WINDOW_SECONDS", "900"))
+except ValueError as exc:
+    raise ImproperlyConfigured("TrackPulse geofence and proof limits must be numeric.") from exc
+
+if (
+    not all(isfinite(limit) and limit > 0 for limit in (
+        TRACKPULSE_GEOFENCE_RADIUS_METERS, TRACKPULSE_GEOFENCE_MAX_ACCURACY_METERS,
+    ))
+    or TRACKPULSE_GEOFENCE_MAX_AGE_SECONDS <= 0
+    or TRACKPULSE_POD_EXPIRY_SECONDS <= 0
+    or not 1 <= TRACKPULSE_POD_MAX_ATTEMPTS <= 100
+    or TRACKPULSE_POD_GENERATION_LIMIT <= 0
+    or TRACKPULSE_POD_RATE_WINDOW_SECONDS < TRACKPULSE_POD_EXPIRY_SECONDS
+):
+    raise ImproperlyConfigured("TrackPulse geofence and proof limits are out of range.")
+
+TRACKPULSE_POD_SECRET = os.getenv("TRACKPULSE_POD_SECRET", "")
+if TRACKPULSE_POD_SECRET and (
+    len(TRACKPULSE_POD_SECRET.encode()) < 32
+    or TRACKPULSE_POD_SECRET in (SECRET_KEY, TRACKPULSE_JWT_SIGNING_KEY)
+):
+    raise ImproperlyConfigured("Set TRACKPULSE_POD_SECRET to a distinct random key of at least 32 bytes.")
+
+
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
@@ -220,7 +252,10 @@ LOGGING = {
             "formatter": "dispatch_json",
         },
     },
-    "loggers": {"dispatch": {"handlers": ["dispatch_console"], "level": "INFO", "propagate": False}},
+    "loggers": {
+        "dispatch": {"handlers": ["dispatch_console"], "level": "INFO", "propagate": False},
+        "orders.delivery_exceptions": {"handlers": ["dispatch_console"], "level": "INFO", "propagate": False},
+    },
 }
 
 

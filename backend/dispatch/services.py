@@ -7,7 +7,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from orders.models import Delivery
+from orders.models import Delivery, DeliveryAssignmentHistory
 
 from .models import DeliveryOffer, DispatchAttempt, DispatchIntervention, DispatchJob, RiderReservation
 
@@ -19,9 +19,13 @@ class DispatchConflict(Exception):
     pass
 
 
+@transaction.atomic
 def enqueue_delivery(delivery, *, now=None):
+    delivery = Delivery.objects.select_for_update().get(pk=delivery.pk)
+    if delivery.status != Delivery.Status.PLACED or delivery.assigned_rider_id is not None or delivery.assigned_at is not None:
+        raise DispatchConflict("Only an unassigned placed delivery can be queued.")
     now = timezone.now() if now is None else now
-    job, _ = DispatchJob.objects.get_or_create(
+    job, _ = DispatchJob.objects.exclude(status__in=DispatchJob.FINAL_STATUSES).get_or_create(
         delivery=delivery,
         defaults={
             "next_retry_at": now,
@@ -107,18 +111,26 @@ def redispatch_excluded_rider_ids(job_id):
     return tuple(offers.order_by("reservation__rider_id").values_list("reservation__rider_id", flat=True).distinct())
 
 
+def reassigned_rider_ids(delivery_id):
+    return tuple(DeliveryAssignmentHistory.objects.filter(
+        delivery_id=delivery_id, end_reason=DeliveryAssignmentHistory.EndReason.REASSIGNED,
+    ).order_by("rider_id").values_list("rider_id", flat=True).distinct())
+
+
 @transaction.atomic
 def cancel_delivery_dispatch(delivery):
     from .offer_lifecycle import cancel_job_offers
 
     delivery = Delivery.objects.select_for_update().get(pk=delivery.pk)
-    job = DispatchJob.objects.select_for_update().filter(delivery=delivery).first()
+    job = (
+        DispatchJob.objects.select_for_update().filter(delivery=delivery)
+        .exclude(status__in=DispatchJob.FINAL_STATUSES).first()
+    )
     if job is None:
         return
     now = timezone.now()
-    if job.status != DispatchJob.Status.CANCELLED:
-        # The scheduler may start an attempt before this transaction acquires the job lock.
-        cancel_locked_job(job, now=now)
+    # The scheduler may start an attempt before this transaction acquires the job lock.
+    cancel_locked_job(job, now=now)
     cancel_job_offers(job, now=now)
 
 

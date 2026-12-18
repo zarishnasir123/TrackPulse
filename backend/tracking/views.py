@@ -7,6 +7,7 @@ from django.views.decorators.http import require_safe
 from accounts.models import User
 from accounts.permissions import require_roles
 from core.api import api_methods, error_response, form_data, validation_error
+from orders.models import DeliveryException
 
 from . import services
 from .forms import RiderLocationForm, RiderProfileForm
@@ -60,4 +61,5 @@ def rider_location(request):
 def rider_dashboard(request):
     return render(request, "tracking/rider_dashboard.html", {
         "poll_interval_ms": str(settings.TRACKPULSE_RIDER_OFFER_POLL_SECONDS * 1000),
+        "exception_reason_choices": DeliveryException.Reason.choices,
     })

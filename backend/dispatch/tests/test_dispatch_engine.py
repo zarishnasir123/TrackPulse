@@ -81,7 +81,7 @@ class DispatchEngineTests(TestCase):
         self.customer = User.objects.create_user(username="dispatch-customer")
         with patch("django.utils.timezone.now", return_value=self.now):
             self.order = create_order(self.customer, ORDER_DATA)
-        self.job = self.order.delivery.dispatch_job
+        self.job = self.order.delivery.dispatch_jobs.get()
         self.scheduler = DispatchScheduler()
         self.ranker = Mock()
         self.engine = DispatchEngine(ranker=self.ranker)
@@ -179,7 +179,7 @@ class DispatchEngineTests(TestCase):
         self.assertFalse(self.process_at(before_retry))
         self.assertEqual(self.ranker.rank_for_pickup.call_count, 1)
         with patch("django.utils.timezone.now", return_value=before_retry):
-            other = create_order(self.customer, ORDER_DATA).delivery.dispatch_job
+            other = create_order(self.customer, ORDER_DATA).delivery.dispatch_jobs.get()
         self.assertTrue(self.process_at(before_retry))
         other.refresh_from_db()
         self.assertEqual(other.status, DispatchJob.Status.RETRY_SCHEDULED)
@@ -341,7 +341,7 @@ class DispatchWorkerConcurrencyTests(TransactionTestCase):
 
     def create_job(self):
         with patch("django.utils.timezone.now", return_value=self.now):
-            return create_order(self.customer, ORDER_DATA).delivery.dispatch_job
+            return create_order(self.customer, ORDER_DATA).delivery.dispatch_jobs.get()
 
     @staticmethod
     def claim_in_separate_connection(now):
@@ -370,7 +370,7 @@ class DispatchWorkerConcurrencyTests(TransactionTestCase):
 
         with ThreadPoolExecutor(max_workers=1) as worker:
             def claim_before_job_lock(delivery, **kwargs):
-                # The Delivery update is uncommitted, so the scheduler still sees PLACED.
+                # The delivery is locked, so finalization waits while search can be claimed.
                 claim = worker.submit(self.claim_in_separate_connection, claim_time).result(timeout=5)
                 self.assertIsNotNone(claim)
                 self.assertEqual(claim.job_id, job.pk)
@@ -378,7 +378,7 @@ class DispatchWorkerConcurrencyTests(TransactionTestCase):
                     return cancel_delivery_dispatch(delivery, **kwargs)
 
             with (
-                patch("orders.services.cancel_delivery_dispatch", side_effect=claim_before_job_lock),
+                patch("orders.delivery_exceptions.cancel_delivery_dispatch", side_effect=claim_before_job_lock),
                 patch("django.utils.timezone.now", return_value=self.now),
             ):
                 cancel_order(self.customer, job.delivery.order_id)

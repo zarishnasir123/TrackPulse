@@ -1,5 +1,5 @@
 from django.db.models import BigIntegerField, Case, CharField, F, IntegerField, OuterRef, Subquery, When
-from django.db.models.functions import JSONObject
+from django.db.models.functions import Coalesce, JSONObject
 
 from .models import DeliveryOffer, DispatchAttempt, DispatchJob, RiderReservation
 
@@ -16,6 +16,7 @@ def dispatch_jobs(*, include_rider_details=False):
     pending_offer = offers.filter(
         status=DeliveryOffer.Status.PENDING, reservation__status=RiderReservation.Status.ACTIVE
     )
+    assigned_offer = offers.filter(status=DeliveryOffer.Status.ACCEPTED)
     annotations = {
         "effective_rider_id": Case(
             When(
@@ -26,14 +27,15 @@ def dispatch_jobs(*, include_rider_details=False):
                 status=DispatchJob.Status.WAITING_FOR_RESPONSE,
                 then=Subquery(pending_offer.values("reservation__rider_id")[:1]),
             ),
-            When(status=DispatchJob.Status.ASSIGNED, then=F("delivery__assigned_rider_id")),
+            When(status=DispatchJob.Status.ASSIGNED, then=Coalesce(
+                "assignment__rider_id",
+                Subquery(assigned_offer.values("reservation__rider_id")[:1]),
+                "delivery__assigned_rider_id",
+            )),
             output_field=BigIntegerField(),
         ),
     }
     if include_rider_details:
-        assigned_offer = offers.filter(
-            status=DeliveryOffer.Status.ACCEPTED, reservation__rider_id=OuterRef("delivery__assigned_rider_id")
-        )
         annotations.update(
             latest_offer=Subquery(
                 offers.annotate(summary=JSONObject(
@@ -53,7 +55,11 @@ def dispatch_jobs(*, include_rider_details=False):
                     status=DispatchJob.Status.WAITING_FOR_RESPONSE,
                     then=Subquery(pending_offer.values("reservation__rider__user__username")[:1]),
                 ),
-                When(status=DispatchJob.Status.ASSIGNED, then=F("delivery__assigned_rider__user__username")),
+                When(status=DispatchJob.Status.ASSIGNED, then=Coalesce(
+                    "assignment__rider__user__username",
+                    Subquery(assigned_offer.values("reservation__rider__user__username")[:1]),
+                    "delivery__assigned_rider__user__username",
+                )),
                 output_field=CharField(),
             ),
             effective_pickup_seconds=Case(

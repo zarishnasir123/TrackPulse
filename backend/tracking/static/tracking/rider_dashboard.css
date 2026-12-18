@@ -100,7 +100,9 @@ h2 {
     font-weight: 650;
 }
 
-.field input {
+.field input,
+.field select,
+.field textarea {
     width: 100%;
     min-height: 2.75rem;
     padding: 0.55rem 0.7rem;
@@ -108,7 +110,10 @@ h2 {
     border-radius: 0.45rem;
     font: inherit;
     color: inherit;
+    background: #fff;
 }
+
+.field textarea { resize: vertical; }
 
 .button {
     min-height: 2.65rem;
@@ -219,9 +224,83 @@ h2 {
     overflow-wrap: anywhere;
 }
 
+.delivery-addresses { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+.delivery-addresses dd { white-space: pre-wrap; }
+
+.delivery-instructions { grid-column: 1 / -1; }
+
+.delivery-requirement {
+    margin-top: 1rem;
+    color: var(--muted);
+}
+
+.verification-form,
+.delivery-action-form {
+    display: grid;
+    justify-items: start;
+    gap: 0.75rem;
+}
+
+.delivery-action-form .field,
+.verification-form .field { min-width: min(100%, 16rem); }
+
+.verification-form input,
+.verification-code {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.12em;
+}
+
+.verification-code {
+    display: block;
+    margin: 0.3rem 0;
+    font-size: 1.8rem;
+    font-weight: 750;
+}
+
+#customer-verification { margin-bottom: 1rem; }
+
+.customer-section-heading { margin-bottom: 0.75rem; }
+
+.checkbox-field {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6rem;
+    font-weight: 650;
+}
+
+.checkbox-field input { accent-color: var(--accent); }
+
+.queue-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.75rem;
+}
+
+.exception-description {
+    margin-top: 0.8rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.customer-orders { display: grid; gap: 0.75rem; }
+
+.customer-orders h3 { margin: 0 0 0.25rem; }
+
+.customer-order-actions { margin-top: 0.8rem; }
+
+.customer-pagination {
+    margin-top: 1rem;
+    align-items: center;
+}
+
 @media (max-width: 34rem) {
     .dashboard-header { flex-direction: column; }
     .session-controls { justify-content: flex-start; }
     .offer-header { flex-wrap: wrap; }
     .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .delivery-addresses { grid-template-columns: minmax(0, 1fr); }
 }
