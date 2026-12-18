@@ -9,7 +9,8 @@
         "POST auth/logout-all/", "POST auth/change-password/",
         "GET orders/", "POST orders/", "GET riders/me/", "PATCH riders/me/",
         "POST riders/me/go-online/", "POST riders/me/go-offline/",
-        submitLocation, "GET dispatch/orders/", "GET dispatch/riders/",
+        submitLocation, "GET riders/offers/", "GET riders/offers/active/",
+        "GET dispatch/orders/", "GET dispatch/riders/",
         "POST dispatch/routes/preview/", "GET dispatch/jobs/", "GET dispatch/escalated/"
     ]);
     const csrfOperations = new Set([
@@ -19,6 +20,7 @@
         "POST riders/me/go-offline/", submitLocation,
         "POST dispatch/routes/preview/"
     ]);
+    const riderOffer = /^riders\/offers\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\/(?:(accept|reject)\/)?$/;
     const orderDetails = /^orders\/[0-9]+\/$/;
     const orderCancellation = /^orders\/[0-9]+\/cancel\/$/;
     const deliveryCandidates = /^dispatch\/deliveries\/[0-9]+\/candidates\/$/;
@@ -115,12 +117,16 @@
             const revokesSession = method === "DELETE" && matchSessionId(authRoute(target));
             const cancelsOrder = method === "POST" && orderCancellation.test(route);
             const readsOrder = method === "GET" && orderDetails.test(route);
+            const offerRoute = riderOffer.exec(route);
+            const readsRiderOffer = method === "GET" && offerRoute && !offerRoute[1];
+            const respondsToOffer = method === "POST" && Boolean(offerRoute?.[1]);
             const readsCandidates = method === "GET" && deliveryCandidates.test(route);
             const readsDispatchJob = method === "GET" && dispatchJob.test(route);
             const retriesDispatch = method === "POST" && dispatchRetry.test(route);
             const needsBearer = bearerOperations.has(operation) || revokesSession || cancelsOrder ||
-                readsOrder || readsCandidates || readsDispatchJob || retriesDispatch;
-            const needsCsrf = csrfOperations.has(operation) || revokesSession || cancelsOrder || retriesDispatch;
+                readsOrder || readsRiderOffer || respondsToOffer || readsCandidates || readsDispatchJob || retriesDispatch;
+            const needsCsrf = csrfOperations.has(operation) || revokesSession || cancelsOrder ||
+                respondsToOffer || retriesDispatch;
             request.credentials = needsCsrf || operation === "GET auth/csrf/" ? "same-origin" : "omit";
             if (!needsBearer) {
                 setHeader(request, "Authorization");

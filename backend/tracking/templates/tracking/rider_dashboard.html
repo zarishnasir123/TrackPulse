@@ -1,0 +1,94 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>Rider dashboard | TrackPulse</title>
+    <link rel="stylesheet" href="{% static 'tracking/rider_dashboard.css' %}">
+    <script defer src="{% static 'tracking/rider_dashboard.js' %}"></script>
+</head>
+<body>
+    <main class="dashboard" id="rider-dashboard"
+          data-csrf-url="{% url 'accounts:csrf' %}"
+          data-login-url="{% url 'accounts:login' %}"
+          data-refresh-url="{% url 'accounts:refresh' %}"
+          data-logout-url="{% url 'accounts:logout' %}"
+          data-offer-url="{% url 'tracking:active-offer' %}"
+          data-accept-offer-url="{% url 'tracking:accept-offer' offer_id='00000000-0000-0000-0000-000000000000' %}"
+          data-reject-offer-url="{% url 'tracking:reject-offer' offer_id='00000000-0000-0000-0000-000000000000' %}"
+          data-poll-interval-ms="{{ poll_interval_ms }}">
+        <header class="dashboard-header">
+            <div>
+                <div class="brand">TrackPulse</div>
+                <h1>Rider dashboard</h1>
+            </div>
+            <div class="session-controls">
+                <a href="{% url 'core:api-docs' %}">API docs</a>
+                <p class="connection" id="connection-status" role="status">Checking session</p>
+                <button class="button button-secondary" id="sign-out" type="button" hidden>Sign out</button>
+            </div>
+        </header>
+
+        <noscript><p class="feedback">Enable JavaScript to check for delivery offers.</p></noscript>
+        <p class="feedback" id="session-feedback" role="alert" hidden></p>
+        <p class="offer-feedback" id="offer-response-feedback" role="status"></p>
+
+        <form class="panel sign-in" id="rider-sign-in" method="post" aria-labelledby="sign-in-heading" hidden>
+            <h2 id="sign-in-heading">Sign in as a rider</h2>
+            <div class="field">
+                <label for="rider-email">Email</label>
+                <input id="rider-email" name="email" type="email" autocomplete="username" maxlength="254" required>
+            </div>
+            <div class="field">
+                <label for="rider-password">Password</label>
+                <input id="rider-password" name="password" type="password" autocomplete="current-password" required>
+            </div>
+            <p class="feedback" id="sign-in-feedback" role="alert" hidden></p>
+            <button class="button button-primary" type="submit">Sign in</button>
+        </form>
+
+        <section class="panel empty-state" id="offer-placeholder" aria-label="Delivery offers">
+            <h2 id="offer-placeholder-title">Checking for offers</h2>
+        </section>
+
+        <section class="panel offer" id="pending-offer" aria-labelledby="offer-heading" hidden>
+            <header class="offer-header">
+                <div>
+                    <p class="offer-label">Pending offer</p>
+                    <h2 id="offer-heading">Delivery <span id="delivery-id"></span></h2>
+                </div>
+                <div class="offer-time">
+                    <span class="metric-label" id="countdown-label">Time remaining</span>
+                    <output id="offer-countdown" aria-labelledby="countdown-label" aria-live="off">00:00</output>
+                </div>
+            </header>
+            <dl class="metrics">
+                <div>
+                    <dt>Pickup distance</dt>
+                    <dd id="pickup-distance"></dd>
+                </div>
+                <div>
+                    <dt>Estimated travel</dt>
+                    <dd id="estimated-travel"></dd>
+                </div>
+                <div>
+                    <dt>Delivery status</dt>
+                    <dd id="delivery-status"></dd>
+                </div>
+            </dl>
+            <fieldset class="offer-actions" id="offer-actions" aria-label="Respond to this offer" disabled>
+                <div class="field">
+                    <label for="rejection-reason">Rejection reason (optional)</label>
+                    <input id="rejection-reason" name="reason" type="text" maxlength="255">
+                </div>
+                <div class="offer-buttons">
+                    <button class="button button-primary" id="accept-offer" type="button">Accept</button>
+                    <button class="button button-secondary" id="reject-offer" type="button">Reject</button>
+                </div>
+            </fieldset>
+        </section>
+    </main>
+</body>
+</html>

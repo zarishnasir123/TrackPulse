@@ -1,5 +1,8 @@
+from uuid import uuid4
+
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 
 class DispatchJob(models.Model):
@@ -192,3 +195,118 @@ class DispatchIntervention(models.Model):
 
     def __str__(self):
         return f"Dispatch intervention #{self.pk}"
+
+
+class RiderReservation(models.Model):
+    class Status(models.TextChoices):
+        ACTIVE = "ACTIVE", "Active"
+        CONSUMED = "CONSUMED", "Consumed"
+        RELEASED = "RELEASED", "Released"
+        EXPIRED = "EXPIRED", "Expired"
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    rider = models.ForeignKey("accounts.RiderProfile", on_delete=models.PROTECT, related_name="reservations")
+    dispatch_job = models.ForeignKey(DispatchJob, on_delete=models.PROTECT, related_name="reservations")
+    status = models.CharField(max_length=8, choices=Status.choices, default=Status.ACTIVE)
+    reserved_at = models.DateTimeField(default=timezone.now)
+    expires_at = models.DateTimeField()
+    released_at = models.DateTimeField(null=True, blank=True)
+    release_reason = models.CharField(max_length=255, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [
+            models.Index(
+                fields=("expires_at", "id"),
+                condition=models.Q(status="ACTIVE"),
+                name="reservation_active_expiry_idx",
+            ),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=("rider",),
+                condition=models.Q(status="ACTIVE"),
+                name="unique_active_reservation_per_rider",
+            ),
+            models.UniqueConstraint(
+                fields=("dispatch_job",),
+                condition=models.Q(status="ACTIVE"),
+                name="unique_active_reservation_per_job",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(expires_at__gt=models.F("reserved_at")),
+                name="valid_reservation_expiry",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(status="ACTIVE", released_at__isnull=True)
+                    | models.Q(
+                        status="CONSUMED",
+                        released_at__isnull=False,
+                        released_at__gte=models.F("reserved_at"),
+                        released_at__lt=models.F("expires_at"),
+                    )
+                    | models.Q(
+                        status="RELEASED", released_at__isnull=False, released_at__gte=models.F("reserved_at")
+                    )
+                    | models.Q(status="EXPIRED", released_at__isnull=False, released_at__gte=models.F("expires_at"))
+                ),
+                name="reservation_release_matches_status",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Rider reservation {self.pk} ({self.status})"
+
+
+class DeliveryOffer(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Pending"
+        ACCEPTED = "ACCEPTED", "Accepted"
+        REJECTED = "REJECTED", "Rejected"
+        EXPIRED = "EXPIRED", "Expired"
+        CANCELLED = "CANCELLED", "Cancelled"
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    reservation = models.OneToOneField(RiderReservation, on_delete=models.PROTECT, related_name="offer")
+    status = models.CharField(max_length=9, choices=Status.choices, default=Status.PENDING)
+    pickup_distance_km = models.FloatField()
+    estimated_duration_seconds = models.PositiveIntegerField()
+    offered_at = models.DateTimeField(default=timezone.now)
+    expires_at = models.DateTimeField()
+    responded_at = models.DateTimeField(null=True, blank=True)
+    rejection_reason = models.CharField(max_length=255, blank=True)
+
+    class Meta:
+        indexes = [
+            models.Index(
+                fields=("expires_at", "id"),
+                condition=models.Q(status="PENDING"),
+                name="offer_pending_expiry_idx",
+            ),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(expires_at__gt=models.F("offered_at")),
+                name="valid_offer_expiry",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(pickup_distance_km__gte=0),
+                name="offer_pickup_distance_nonnegative",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(status__in=("PENDING", "EXPIRED", "CANCELLED"), responded_at__isnull=True)
+                    | models.Q(
+                        status__in=("ACCEPTED", "REJECTED"),
+                        responded_at__isnull=False,
+                        responded_at__gte=models.F("offered_at"),
+                        responded_at__lt=models.F("expires_at"),
+                    )
+                ),
+                name="offer_response_matches_status",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Delivery offer {self.pk} ({self.status})"

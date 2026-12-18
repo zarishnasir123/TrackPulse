@@ -27,3 +27,11 @@ class RiderLocationForm(forms.Form):
             "Send an ISO 8601 datetime with a UTC offset.",
             code="invalid_datetime",
         )
+
+
+class AcceptDeliveryOfferForm(forms.Form):
+    """Acceptance takes the offer ID from the URL."""
+
+
+class RejectDeliveryOfferForm(forms.Form):
+    reason = forms.CharField(max_length=255, required=False)

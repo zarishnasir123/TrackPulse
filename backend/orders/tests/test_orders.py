@@ -7,7 +7,7 @@ from django.test import TestCase, TransactionTestCase, override_settings, skipUn
 from django.urls import reverse
 from django.utils import timezone
 
-from accounts.models import User
+from accounts.models import RiderProfile, User
 from accounts.tests.test_jwt import PASSWORD, get_api, new_client, post_json
 from orders.models import Delivery, DeliveryStatusHistory, Order
 from orders.services import OrderNotCancellable, cancel_order, create_order
@@ -63,6 +63,7 @@ class OrderAPITests(TestCase):
         self.assertEqual(order_data["pickup_latitude"], "31.520400")
         self.assertEqual(order_data["delivery"]["status"], Delivery.Status.PLACED)
         self.assertIsNone(order_data["delivery"]["assigned_at"])
+        self.assertIsNone(order_data["delivery"]["assigned_rider_id"])
 
         order = Order.objects.get(pk=order_data["id"])
         self.assertEqual(order.delivery.pk, order_data["delivery"]["id"])
@@ -77,6 +78,31 @@ class OrderAPITests(TestCase):
         self.assertEqual(len(history), 1)
         self.assertEqual(history[0]["new_status"], Delivery.Status.PLACED)
         self.assertEqual(history[0]["actor_id"], self.customer.pk)
+
+    def test_customer_lists_and_reads_the_confirmed_assignment(self):
+        order = create_order(self.customer, ORDER_DATA)
+        rider = RiderProfile.objects.create(user=self.rider)
+        order.delivery.assigned_rider = rider
+        order.delivery.assigned_at = timezone.now()
+        order.delivery.status = Delivery.Status.ASSIGNED
+        order.delivery.save(update_fields=["assigned_rider", "assigned_at", "status"])
+        DeliveryStatusHistory.objects.create(
+            delivery=order.delivery, previous_status=Delivery.Status.PLACED,
+            new_status=Delivery.Status.ASSIGNED, actor=self.rider,
+        )
+
+        listed = get_api(self.client, self.order_list, self.access_token).json()["results"][0]["delivery"]
+        detail_url = reverse("orders:detail", args=(order.pk,))
+        detail = get_api(self.client, detail_url, self.access_token).json()["order"]["delivery"]
+        for payload in (listed, detail):
+            self.assertEqual(payload["status"], Delivery.Status.ASSIGNED)
+            self.assertEqual(payload["assigned_rider_id"], rider.pk)
+            self.assertTrue(payload["assigned_at"])
+            self.assertNotIn("assigned_rider", payload)
+            self.assertNotIn("email", payload)
+        self.assertEqual([item["new_status"] for item in detail["status_history"]], ["PLACED", "ASSIGNED"])
+        self.assertEqual(get_api(self.client, detail_url, self.login(self.other)).status_code, 404)
+
 
     def test_order_stores_optional_text_as_empty_when_omitted(self):
         payload = {key: value for key, value in ORDER_DATA.items() if key not in {

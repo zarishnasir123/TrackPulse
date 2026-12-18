@@ -4,6 +4,9 @@ from django.conf import settings
 from django.db import models
 
 
+ACTIVE_DELIVERY_STATUSES = ("ASSIGNED", "PICKED_UP", "IN_TRANSIT")
+
+
 class Order(models.Model):
     customer = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="delivery_orders"
@@ -52,6 +55,13 @@ class Delivery(models.Model):
         CANCELLED = "CANCELLED", "Cancelled"
 
     order = models.OneToOneField(Order, on_delete=models.CASCADE, related_name="delivery")
+    assigned_rider = models.ForeignKey(
+        "accounts.RiderProfile",
+        on_delete=models.PROTECT,
+        related_name="assigned_deliveries",
+        null=True,
+        blank=True,
+    )
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.PLACED, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
     assigned_at = models.DateTimeField(blank=True, null=True)
@@ -66,6 +76,14 @@ class Delivery(models.Model):
                     "PLACED", "ASSIGNED", "PICKED_UP", "IN_TRANSIT", "DELIVERED", "CANCELLED",
                 )),
                 name="delivery_status_valid",
+            ),
+            models.UniqueConstraint(
+                fields=("assigned_rider",),
+                condition=models.Q(
+                    status__in=ACTIVE_DELIVERY_STATUSES,
+                    assigned_rider__isnull=False,
+                ),
+                name="unique_active_delivery_per_rider",
             ),
             models.CheckConstraint(
                 condition=(

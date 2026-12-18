@@ -7,7 +7,9 @@ from django.utils import timezone
 
 from accounts.models import RiderProfile, User
 from accounts.services import start_session
-from dispatch.models import DispatchAttempt, DispatchJob
+from dispatch.models import DeliveryOffer, DispatchAttempt, DispatchJob, RiderReservation
+from dispatch.selectors import dispatch_jobs, serialize_job
+from orders.models import Delivery
 from orders.services import create_order
 
 
@@ -124,6 +126,7 @@ class DispatchJobApiTests(TestCase):
         detail = client.get(reverse("dispatch:job", args=[self.job.pk]))
         self.assertEqual(detail.status_code, 200)
         self.assertIsNone(detail.json()["last_intervention"])
+        self.assertIsNone(detail.json()["latest_offer"])
         job = detail.json()["job"]
         self.assertEqual(job["status"], "CANDIDATE_READY")
         self.assertEqual(job["delivery_status"], "PLACED")
@@ -159,6 +162,87 @@ class DispatchJobApiTests(TestCase):
         selected_rider = client.get(url).json()["job"]["selected_rider"]
         self.assertEqual(selected_rider["id"], rider.pk)
         self.assertIsNone(selected_rider["estimated_pickup_minutes"])
+
+    def test_waiting_and_assigned_jobs_show_the_effective_rider(self):
+        now = timezone.now()
+        previous_rider = RiderProfile.objects.create(user=self.rider_user)
+        current_user = self.create_user("current-rider", User.Role.RIDER)
+        current_rider = RiderProfile.objects.create(user=current_user)
+        DispatchAttempt.objects.create(
+            dispatch_job=self.job, attempt_number=1, outcome=DispatchAttempt.Outcome.CANDIDATE_READY,
+            started_at=now, completed_at=now, search_radius_km=3, candidates_found=1, selected_rider=previous_rider,
+        )
+        DispatchJob.objects.filter(pk=self.job.pk).update(
+            status=DispatchJob.Status.WAITING_FOR_RESPONSE, attempt_count=1, next_retry_at=None
+        )
+        stale = RiderReservation.objects.create(
+            rider=previous_rider, dispatch_job=self.job, status=RiderReservation.Status.RELEASED,
+            reserved_at=now - timedelta(minutes=1), expires_at=now - timedelta(seconds=30),
+            released_at=now - timedelta(seconds=45),
+        )
+        DeliveryOffer.objects.create(
+            reservation=stale, status=DeliveryOffer.Status.REJECTED, pickup_distance_km=1.2,
+            estimated_duration_seconds=240, offered_at=stale.reserved_at, expires_at=stale.expires_at,
+            responded_at=stale.released_at, rejection_reason="Private remark",
+        )
+        live = RiderReservation.objects.create(
+            rider=current_rider, dispatch_job=self.job, reserved_at=now, expires_at=now + timedelta(seconds=25),
+        )
+        offer = DeliveryOffer.objects.create(
+            reservation=live, pickup_distance_km=2.4, estimated_duration_seconds=360,
+            offered_at=live.reserved_at, expires_at=live.expires_at,
+        )
+
+        client = self.client_for(self.dispatcher)
+        detail_url = reverse("dispatch:job", args=[self.job.pk])
+        detail = client.get(detail_url).json()
+        self.assertEqual(detail["job"]["selected_rider"], {
+            "id": current_rider.pk, "name": current_user.username, "estimated_pickup_minutes": 6.0,
+        })
+        self.assertEqual(detail["job"]["selected_rider_id"], current_rider.pk)
+        self.assertEqual(detail["latest_offer"]["id"], str(offer.pk))
+        self.assertEqual(detail["latest_offer"]["rider_id"], current_rider.pk)
+        self.assertEqual(detail["latest_offer"]["status"], DeliveryOffer.Status.PENDING)
+        self.assertIsNone(detail["latest_offer"]["responded_at"])
+        self.assertEqual(set(detail["latest_offer"]), {"id", "status", "rider_id", "expires_at", "responded_at"})
+        self.assertIsNone(detail["last_intervention"])
+        waiting = client.get(reverse("dispatch:jobs"), {"status": "WAITING_FOR_RESPONSE"}).json()["results"]
+        self.assertEqual(waiting[0]["selected_rider_id"], current_rider.pk)
+        self.assertNotIn("latest_offer", waiting[0])
+
+        Delivery.objects.filter(pk=self.job.delivery_id).update(
+            status=Delivery.Status.ASSIGNED, assigned_rider=current_rider, assigned_at=now,
+        )
+        DispatchJob.objects.filter(pk=self.job.pk).update(status=DispatchJob.Status.ASSIGNED)
+        RiderReservation.objects.filter(pk=live.pk).update(
+            status=RiderReservation.Status.CONSUMED, released_at=now,
+        )
+        DeliveryOffer.objects.filter(pk=offer.pk).update(status=DeliveryOffer.Status.ACCEPTED, responded_at=now)
+
+        assigned = client.get(detail_url).json()
+        self.assertEqual(assigned["job"]["selected_rider"], detail["job"]["selected_rider"])
+        self.assertEqual(assigned["job"]["delivery_status"], Delivery.Status.ASSIGNED)
+        self.assertEqual(assigned["latest_offer"]["status"], DeliveryOffer.Status.ACCEPTED)
+        self.assertTrue(assigned["latest_offer"]["responded_at"])
+
+    def test_assigned_job_uses_delivery_rider_when_an_offer_is_absent(self):
+        rider = RiderProfile.objects.create(user=self.rider_user)
+        Delivery.objects.filter(pk=self.job.delivery_id).update(
+            status=Delivery.Status.ASSIGNED, assigned_rider=rider, assigned_at=timezone.now(),
+        )
+        DispatchJob.objects.filter(pk=self.job.pk).update(status=DispatchJob.Status.ASSIGNED, next_retry_at=None)
+        create_order(self.customer, ORDER_DATA)
+
+        client = self.client_for(self.dispatcher)
+        detail = client.get(reverse("dispatch:job", args=[self.job.pk])).json()
+        self.assertEqual(detail["job"]["selected_rider"], {
+            "id": rider.pk, "name": self.rider_user.username, "estimated_pickup_minutes": None,
+        })
+        self.assertIsNone(detail["latest_offer"])
+        with self.assertNumQueries(1):
+            jobs = {job.pk: serialize_job(job) for job in dispatch_jobs()}
+        self.assertEqual(jobs[self.job.pk]["selected_rider_id"], rider.pk)
+
 
     def test_retry_validates_state_and_input_and_handles_missing_jobs(self):
         client = self.client_for(self.dispatcher)

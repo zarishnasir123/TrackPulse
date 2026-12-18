@@ -210,11 +210,29 @@ if (
     raise ImproperlyConfigured("TrackPulse geospatial limits must be positive.")
 
 
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"dispatch_json": {"()": "dispatch.worker_logging.DispatchLogFormatter"}},
+    "handlers": {
+        "dispatch_console": {
+            "class": "logging.StreamHandler",
+            "formatter": "dispatch_json",
+        },
+    },
+    "loggers": {"dispatch": {"handlers": ["dispatch_console"], "level": "INFO", "propagate": False}},
+}
+
+
 # The dispatch worker uses database timestamps for delayed work and crash recovery.
+# Enable automatic offers on environments running both dispatch and offer expiry workers.
+TRACKPULSE_ENABLE_DISPATCH_OFFERS = os.getenv("TRACKPULSE_ENABLE_DISPATCH_OFFERS", "False").lower() == "true"
 try:
     TRACKPULSE_DISPATCH_RETRY_SECONDS = int(os.getenv("TRACKPULSE_DISPATCH_RETRY_SECONDS", "15"))
     TRACKPULSE_DISPATCH_DEADLINE_SECONDS = int(os.getenv("TRACKPULSE_DISPATCH_DEADLINE_SECONDS", "120"))
     TRACKPULSE_DISPATCH_LEASE_SECONDS = int(os.getenv("TRACKPULSE_DISPATCH_LEASE_SECONDS", "60"))
+    TRACKPULSE_RIDER_RESERVATION_SECONDS = int(os.getenv("TRACKPULSE_RIDER_RESERVATION_SECONDS", "30"))
+    TRACKPULSE_RIDER_OFFER_POLL_SECONDS = int(os.getenv("TRACKPULSE_RIDER_OFFER_POLL_SECONDS", "3"))
     TRACKPULSE_DISPATCH_POLL_SECONDS = float(os.getenv("TRACKPULSE_DISPATCH_POLL_SECONDS", "1"))
 except ValueError as exc:
     raise ImproperlyConfigured("TrackPulse dispatch timing settings are invalid.") from exc
@@ -223,6 +241,8 @@ if (
     TRACKPULSE_DISPATCH_RETRY_SECONDS <= 0
     or TRACKPULSE_DISPATCH_DEADLINE_SECONDS <= 0
     or TRACKPULSE_DISPATCH_LEASE_SECONDS <= 0
+    or TRACKPULSE_RIDER_RESERVATION_SECONDS <= 0
+    or TRACKPULSE_RIDER_OFFER_POLL_SECONDS <= 0
     or not isfinite(TRACKPULSE_DISPATCH_POLL_SECONDS)
     or TRACKPULSE_DISPATCH_POLL_SECONDS <= 0
 ):

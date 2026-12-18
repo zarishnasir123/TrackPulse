@@ -1,0 +1,227 @@
+:root {
+    font-family: "Segoe UI", system-ui, sans-serif;
+    color: #172e2a;
+    background: #f4f7f6;
+    font-synthesis: none;
+    --muted: #4f625e;
+    --border: #ccd9d5;
+    --accent: #126653;
+    --accent-dark: #094a3b;
+}
+
+* { box-sizing: border-box; }
+
+body { margin: 0; }
+
+[hidden] { display: none !important; }
+
+.dashboard {
+    max-width: 56rem;
+    margin: 0 auto;
+    padding: clamp(1.25rem, 4vw, 3rem);
+}
+
+.dashboard-header,
+.offer-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1.25rem;
+}
+
+.dashboard-header { margin-bottom: 1.6rem; }
+
+.brand {
+    margin-bottom: 0.45rem;
+    color: var(--accent);
+    font-size: 0.875rem;
+    font-weight: 750;
+}
+
+h1, h2, p { margin: 0; }
+
+h1 {
+    font-size: clamp(1.9rem, 6vw, 2.8rem);
+    letter-spacing: -0.04em;
+    line-height: 1.08;
+}
+
+h2 {
+    font-size: clamp(1.15rem, 4vw, 1.6rem);
+    letter-spacing: -0.015em;
+    overflow-wrap: anywhere;
+}
+
+.session-controls {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 0.65rem;
+}
+
+.connection {
+    padding: 0.45rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 2rem;
+    color: var(--muted);
+    font-size: 0.82rem;
+}
+
+.connection[data-tone="live"] {
+    color: #0e563f;
+    background: #e8f6ed;
+    border-color: #b9dccc;
+}
+
+.panel {
+    padding: clamp(1.25rem, 4vw, 2.1rem);
+    border: 1px solid var(--border);
+    border-radius: 1rem;
+    background: #fff;
+    box-shadow: 0 0.7rem 1.7rem #173a3010;
+}
+
+.empty-state { color: var(--muted); }
+
+.sign-in {
+    max-width: 28rem;
+    display: grid;
+    gap: 1rem;
+}
+
+.field { display: grid; gap: 0.35rem; }
+
+.field label,
+.metrics dt,
+.metric-label {
+    color: var(--muted);
+    font-size: 0.86rem;
+    font-weight: 650;
+}
+
+.field input {
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0.55rem 0.7rem;
+    border: 1px solid #829892;
+    border-radius: 0.45rem;
+    font: inherit;
+    color: inherit;
+}
+
+.button {
+    min-height: 2.65rem;
+    padding: 0.45rem 0.9rem;
+    border: 1px solid transparent;
+    border-radius: 0.45rem;
+    font: inherit;
+    font-weight: 650;
+    cursor: pointer;
+}
+
+.button:disabled { opacity: 0.55; cursor: wait; }
+
+.button-primary { background: var(--accent); color: #fff; }
+
+.button-primary:hover:not(:disabled) { background: var(--accent-dark); }
+
+.button-secondary {
+    background: #fff;
+    color: var(--accent-dark);
+    border-color: var(--border);
+}
+
+.button-secondary:hover:not(:disabled) { background: #eaf4f0; }
+
+:focus-visible {
+    outline: 3px solid #007761;
+    outline-offset: 3px;
+}
+
+.feedback {
+    margin-bottom: 0.75rem;
+    color: #922d26;
+    line-height: 1.5;
+}
+
+.offer-feedback:not(:empty) {
+    margin-bottom: 1rem;
+    padding: 0.65rem 0.8rem;
+    border: 1px solid var(--border);
+    border-radius: 0.45rem;
+    background: #fff;
+    overflow-wrap: anywhere;
+}
+
+.offer-feedback[data-tone="success"] {
+    color: #0e563f;
+    background: #e8f6ed;
+    border-color: #b9dccc;
+}
+
+.offer-feedback[data-tone="error"] { color: #922d26; }
+
+.offer-actions {
+    display: grid;
+    gap: 0.75rem;
+    min-width: 0;
+    margin: 1rem 0 0;
+    padding: 1rem 0 0;
+    border: 0;
+    border-top: 1px solid var(--border);
+}
+
+.offer-actions .field { max-width: 24rem; }
+
+.offer-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+}
+
+.offer-label {
+    margin-bottom: 0.35rem;
+    color: var(--accent);
+    font-size: 0.875rem;
+    font-weight: 700;
+}
+
+.offer-time {
+    flex: 0 0 auto;
+    display: grid;
+    gap: 0.25rem;
+    min-width: 7rem;
+    padding: 0.7rem 0.85rem;
+    border-radius: 0.65rem;
+    background: #edf7f3;
+}
+
+.offer-time output {
+    color: var(--accent-dark);
+    font-size: clamp(1.35rem, 5vw, 1.85rem);
+    font-variant-numeric: tabular-nums;
+    font-weight: 750;
+}
+
+.metrics {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+    margin: 1.35rem 0 0;
+    padding-top: 1rem;
+    border-top: 1px solid var(--border);
+}
+
+.metrics dd {
+    margin: 0.35rem 0 0;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 34rem) {
+    .dashboard-header { flex-direction: column; }
+    .session-controls { justify-content: flex-start; }
+    .offer-header { flex-wrap: wrap; }
+    .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

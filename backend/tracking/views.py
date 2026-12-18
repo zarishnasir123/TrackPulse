@@ -1,4 +1,8 @@
+from django.conf import settings
 from django.http import JsonResponse
+from django.shortcuts import render
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_safe
 
 from accounts.models import User
 from accounts.permissions import require_roles
@@ -49,3 +53,11 @@ def rider_location(request):
     except services.FutureLocation as exc:
         return validation_error({"recorded_at": [str(exc)]})
     return JsonResponse({"location": serialize_location(location)}, status=201)
+
+
+@never_cache
+@require_safe
+def rider_dashboard(request):
+    return render(request, "tracking/rider_dashboard.html", {
+        "poll_interval_ms": str(settings.TRACKPULSE_RIDER_OFFER_POLL_SECONDS * 1000),
+    })

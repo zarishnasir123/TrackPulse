@@ -17,13 +17,17 @@ def error_response(code, message, *, status, fields=None):
     return JsonResponse({"error": error}, status=status)
 
 
-def read_json(request):
+def read_json(request, *, allow_empty=False):
     if request.content_type != "application/json":
+        if allow_empty and not request.read(1):
+            return {}, None
         return None, error_response(
             "unsupported_media_type", "Send application/json.", status=415
         )
 
     body = request.read(MAX_JSON_BYTES + 1)
+    if allow_empty and not body:
+        return {}, None
     if len(body) > MAX_JSON_BYTES:
         return None, error_response(
             "payload_too_large", "JSON request bodies may be at most 16 KiB.", status=413
@@ -74,8 +78,8 @@ def validate_form(form):
     })
 
 
-def form_data(request, form_class):
-    data, error = read_json(request)
+def form_data(request, form_class, *, allow_empty=False):
+    data, error = read_json(request, allow_empty=allow_empty)
     if error is not None:
         return None, error
     form = form_class(data)

@@ -148,7 +148,7 @@ class RiderRankingTests(SimpleTestCase):
         router.validate_location.assert_called_once_with(PICKUP)
         router.route.assert_any_call(shortlist.return_value[0].location, PICKUP, include_geometry=False)
         self.assertEqual(router.route.call_count, 4)
-        shortlist.assert_called_once_with(PICKUP, now=NOW)
+        shortlist.assert_called_once_with(PICKUP, now=NOW, excluded_rider_ids=())
 
     @override_settings(TRACKPULSE_RIDER_RANKING_ORDER=("distance_m", "duration_seconds", "rider_id"))
     @patch.object(RiderSearchService, "shortlist")

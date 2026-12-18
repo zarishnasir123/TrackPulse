@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "TrackPulse API",
-    "version": "0.9.0",
-    "description": "TrackPulse uses 15-minute JWT access tokens and a rotating HttpOnly refresh cookie. A login starts a refresh session with a fixed seven-day lifetime.\n\n**Try it out**\n\n1. Register a customer using a new username and email address.\n\n2. Log in with that email and password. Swagger keeps the access token in the current page and sends it on protected requests.\n\n3. Run **Get the current user**. Run **Refresh access** when you need a new access token. Wait for one refresh to finish before sending another. Every successful refresh replaces the cookie. Reuse of a consumed refresh token revokes that session.\n\n4. Test **List sessions**, **Log out**, or **Log out everywhere** to observe how revoking a session affects access.\n\n**Using another client**\n\nKeep cookies between requests. Call GET /api/auth/csrf/ and send the masked token as **X-CSRFToken** with its corresponding cookie on unsafe requests. Send **Authorization: Bearer <access_token>** on protected operations. Send the refresh cookie to **Refresh access**. Swagger obtains the CSRF token and sends the cookies automatically.\n\n**Orders, riders, and dispatch**\n\nUse a customer account to place or track its own orders. Sign in with a rider account to update a profile, availability, or location. Sign in as a dispatcher or admin to read the monitoring lists. Swagger applies the current access token and obtains a CSRF token on supported write operations.\n\n**Candidate ranking and route preview**\n\nUse a dispatcher account to rank nearby riders or preview a driving route. Requests use a prepared local road graph. Estimated travel times come from road lengths and estimated speeds. Road data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database License.\n\n**Gujranwala demo**\n\nCreate an order as a customer and note its delivery.id. As a rider, go online and execute Submit my location using the supplied coordinates. As a dispatcher, run Rank rider candidates for pickup with the delivery ID. Preview a driving route uses the same rider position and pickup. Submit a fresh rider location if the current reading is stale. If you use a road graph for another city, choose coordinates inside its service area.\n\n**Automatic dispatch**\n\nA new order queues a dispatch job in PostgreSQL. Start the dispatch worker in a separate terminal with python manage.py run_dispatch_worker. Sign in as a dispatcher to inspect jobs and attempts. A candidate-ready job has identified a rider. The delivery remains PLACED until assignment in a later phase. Use the escalated list and submit a reason to restart automatic search."
+    "version": "0.10.0",
+    "description": "TrackPulse uses 15-minute JWT access tokens and a rotating HttpOnly refresh cookie. A login starts a refresh session with a fixed seven-day lifetime.\n\n**Try it out**\n\n1. Register a customer using a new username and email address.\n\n2. Log in with that email and password. Swagger keeps the access token in the current page and sends it on protected requests.\n\n3. Run **Get the current user**. Run **Refresh access** when you need a new access token. Wait for one refresh to finish before sending another. Every successful refresh replaces the cookie. Reuse of a consumed refresh token revokes that session.\n\n4. Test **List sessions**, **Log out**, or **Log out everywhere** to observe how revoking a session affects access.\n\n**Using another client**\n\nKeep cookies between requests. Call GET /api/auth/csrf/ and send the masked token as **X-CSRFToken** with its corresponding cookie on unsafe requests. Send **Authorization: Bearer <access_token>** on protected operations. Send the refresh cookie to **Refresh access**. Swagger obtains the CSRF token and sends the cookies automatically.\n\n**Orders, riders, and dispatch**\n\nUse a customer account to place or track its own orders. Sign in with a rider account to update a profile, availability, or location. Sign in as a dispatcher or admin to read the monitoring lists. Swagger applies the current access token and obtains a CSRF token on supported write operations.\n\n**Candidate ranking and route preview**\n\nUse a dispatcher account to rank nearby riders or preview a driving route. Requests use a prepared local road graph. Estimated travel times come from road lengths and estimated speeds. Road data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database License.\n\n**Gujranwala demo**\n\nCreate an order as a customer and note its delivery.id. As a rider, go online and execute Submit my location using the supplied coordinates. As a dispatcher, run Rank rider candidates for pickup with the delivery ID. Preview a driving route uses the same rider position and pickup. Submit a fresh rider location if the current reading is stale. If you use a road graph for another city, choose coordinates inside its service area.\n\n**Automatic dispatch**\n\nFor the local assignment demo, set TRACKPULSE_ENABLE_DISPATCH_OFFERS=True in backend/.env. Run the Django application and the two workers in separate terminals from backend/:\n\n- python manage.py runserver\n- python manage.py run_dispatch_worker\n- python manage.py run_offer_expiry_worker\n\nUse a customer account to create an order and an online rider account with a fresh GPS sample to retrieve and respond to the offer. The dispatch worker searches and reserves a rider, then releases its job claim while the offer is pending. Acceptance assigns the delivery; rejection or expiry frees the reservation and can trigger another search before the dispatch deadline. Customers can see their assigned rider’s profile ID on their order. Dispatchers can inspect the current rider, the latest offer, search attempts, and escalated jobs, and can restart an escalated search with an audit reason."
   },
   "servers": [
     {
@@ -25,7 +25,7 @@
     },
     {
       "name": "Riders",
-      "description": "Manage the signed-in rider’s profile, online status, and GPS location."
+      "description": "Manage your rider profile, availability, GPS location, and delivery offers."
     },
     {
       "name": "Dispatch",
@@ -547,7 +547,7 @@
         ],
         "operationId": "listOrders",
         "summary": "List my orders",
-        "description": "Returns only orders owned by the signed-in customer.",
+        "description": "Returns only orders owned by the signed-in customer, including the ID of the rider assigned to each delivery when available.",
         "security": [
           {
             "bearerAuth": []
@@ -650,7 +650,7 @@
         ],
         "operationId": "getOrder",
         "summary": "Get my order",
-        "description": "Returns an order and its delivery history. Only its owner can retrieve it.",
+        "description": "Returns the owner’s order, delivery status, assignment, and chronological delivery history.",
         "security": [
           {
             "bearerAuth": []
@@ -945,6 +945,262 @@
         }
       }
     },
+    "/api/riders/offers/": {
+      "get": {
+        "tags": [
+          "Riders"
+        ],
+        "operationId": "listRiderOffers",
+        "summary": "List my delivery offers",
+        "description": "Lists the rider's offers newest first, including their stored historical status. Inactive offers have zero remaining seconds.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/PageSize"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of delivery offers.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderOfferList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidQuery"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/RiderOfferNotFound"
+          }
+        }
+      }
+    },
+    "/api/riders/offers/active/": {
+      "get": {
+        "tags": [
+          "Riders"
+        ],
+        "operationId": "getActiveRiderOffer",
+        "summary": "Get my active delivery offer",
+        "description": "The offer and its active reservation must be unexpired. The dispatch job must be waiting for a response and the delivery must be unassigned.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The current offer, or null.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActiveRiderOfferResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/RiderOfferNotFound"
+          }
+        }
+      }
+    },
+    "/api/riders/offers/{offer_id}/": {
+      "get": {
+        "tags": [
+          "Riders"
+        ],
+        "operationId": "getRiderOffer",
+        "summary": "Get a delivery offer by ID",
+        "description": "Only the rider who received the offer can retrieve it. Historical offers remain available.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RiderOfferId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The requested delivery offer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderOfferResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/RiderOfferNotFound"
+          }
+        }
+      }
+    },
+    "/api/riders/offers/{offer_id}/accept/": {
+      "post": {
+        "tags": [
+          "Riders"
+        ],
+        "operationId": "acceptRiderOffer",
+        "summary": "Accept a delivery offer",
+        "description": "Assigns the delivery to the authenticated rider when the offer and reservation are still valid. Retrying a successful acceptance returns the existing assignment.",
+        "security": [
+          {
+            "bearerAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RiderOfferId"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptRiderOfferRequest"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The accepted offer and the assigned delivery.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderOfferAcceptanceResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRiderOfferDecision"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/RiderOfferNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/RiderOfferConflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          }
+        }
+      }
+    },
+    "/api/riders/offers/{offer_id}/reject/": {
+      "post": {
+        "tags": [
+          "Riders"
+        ],
+        "operationId": "rejectRiderOffer",
+        "summary": "Reject a delivery offer",
+        "description": "Declines the offer and releases its reservation. An optional reason can be sent as JSON.",
+        "security": [
+          {
+            "bearerAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RiderOfferId"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectRiderOfferRequest"
+              },
+              "example": {
+                "reason": "Pickup location is too far."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The rejected offer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderOfferResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRiderOfferDecision"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/RiderOfferNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/RiderOfferConflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          }
+        }
+      }
+    },
     "/api/dispatch/orders/": {
       "get": {
         "tags": [
@@ -1209,7 +1465,7 @@
         ],
         "operationId": "listDispatchJobs",
         "summary": "List dispatch jobs",
-        "description": "Requires the DISPATCHER role. Returns the newest jobs first. Use status to filter by dispatch state.",
+        "description": "Requires the DISPATCHER role. Lists newest jobs first with their candidate, offered, or assigned rider when available. Use status to filter by dispatch state.",
         "security": [
           {
             "bearerAuth": []
@@ -1256,7 +1512,7 @@
         ],
         "operationId": "getDispatchJob",
         "summary": "Get dispatch job",
-        "description": "Requires the DISPATCHER role. Returns dispatch and delivery status, the selected rider with their estimated pickup time when available, and the most recent dispatcher restart audit.",
+        "description": "Requires the DISPATCHER role. Returns the job, delivery status, current rider and pickup ETA when available, latest offer, and most recent dispatcher restart audit.",
         "security": [
           {
             "bearerAuth": []
@@ -1502,7 +1758,7 @@
         "type": "apiKey",
         "in": "header",
         "name": "X-CSRFToken",
-        "description": "The masked csrf_token from GET /api/auth/csrf/ with its corresponding cookie. Swagger UI fetches it automatically for auth POST requests."
+        "description": "The masked csrf_token from GET /api/auth/csrf/ with its corresponding cookie. Swagger UI fetches it automatically for supported write requests."
       }
     },
     "schemas": {
@@ -1884,6 +2140,7 @@
           "id",
           "status",
           "created_at",
+          "assigned_rider_id",
           "assigned_at",
           "picked_up_at",
           "delivered_at",
@@ -1901,6 +2158,13 @@
           "created_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "assigned_rider_id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "nullable": true,
+            "description": "Rider profile ID once the delivery is assigned."
           },
           "assigned_at": {
             "type": "string",
@@ -2553,7 +2817,7 @@
             "format": "int64",
             "minimum": 1,
             "nullable": true,
-            "description": "Best rider profile from the successful search when the job is CANDIDATE_READY."
+            "description": "Rider profile selected in CANDIDATE_READY, holding the pending offer in WAITING_FOR_RESPONSE, or assigned to the delivery in ASSIGNED. Null when no rider is selected."
           },
           "created_at": {
             "type": "string",
@@ -2749,7 +3013,8 @@
         "type": "object",
         "required": [
           "job",
-          "last_intervention"
+          "last_intervention",
+          "latest_offer"
         ],
         "properties": {
           "job": {
@@ -2766,7 +3031,7 @@
                   "selected_rider": {
                     "type": "object",
                     "nullable": true,
-                    "description": "Selected rider on a candidate-ready job.",
+                    "description": "The current candidate, offered, or assigned rider. The pickup estimate is included when available.",
                     "required": [
                       "id",
                       "name",
@@ -2840,6 +3105,48 @@
                 "format": "date-time"
               }
             }
+          },
+          "latest_offer": {
+            "type": "object",
+            "nullable": true,
+            "description": "The latest recorded offer for the job, including expired and other completed offers.",
+            "required": [
+              "id",
+              "status",
+              "rider_id",
+              "expires_at",
+              "responded_at"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "PENDING",
+                  "ACCEPTED",
+                  "REJECTED",
+                  "EXPIRED",
+                  "CANCELLED"
+                ]
+              },
+              "rider_id": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 1
+              },
+              "expires_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "responded_at": {
+                "type": "string",
+                "format": "date-time",
+                "nullable": true
+              }
+            }
           }
         }
       },
@@ -2870,6 +3177,186 @@
           }
         ],
         "description": "A number or decimal string between -180 and 180 inclusive with at most six decimal places."
+      },
+      "RiderOffer": {
+        "type": "object",
+        "required": [
+          "id",
+          "delivery_id",
+          "delivery_status",
+          "status",
+          "pickup_distance_km",
+          "estimated_duration_seconds",
+          "offered_at",
+          "expires_at",
+          "remaining_seconds"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "delivery_id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "delivery_status": {
+            "$ref": "#/components/schemas/DeliveryStatus"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "ACCEPTED",
+              "REJECTED",
+              "EXPIRED",
+              "CANCELLED"
+            ]
+          },
+          "pickup_distance_km": {
+            "type": "number",
+            "format": "double",
+            "minimum": 0,
+            "description": "Estimated road distance from the rider to pickup in kilometres."
+          },
+          "estimated_duration_seconds": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Estimated travel time from the rider to pickup in seconds."
+          },
+          "offered_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "remaining_seconds": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Seconds until the earlier expiry, rounded up using server time. Zero when the offer cannot be acted on."
+          }
+        }
+      },
+      "RiderOfferResponse": {
+        "type": "object",
+        "required": [
+          "offer"
+        ],
+        "properties": {
+          "offer": {
+            "$ref": "#/components/schemas/RiderOffer"
+          }
+        }
+      },
+      "ActiveRiderOfferResponse": {
+        "type": "object",
+        "required": [
+          "offer"
+        ],
+        "properties": {
+          "offer": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RiderOffer"
+              },
+              {
+                "type": "object",
+                "nullable": true,
+                "enum": [
+                  null
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "RiderOfferList": {
+        "type": "object",
+        "required": [
+          "count",
+          "page",
+          "page_size",
+          "results"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiderOffer"
+            }
+          }
+        }
+      },
+      "AcceptRiderOfferRequest": {
+        "type": "object",
+        "additionalProperties": false
+      },
+      "RejectRiderOfferRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "Optional rejection reason. Surrounding whitespace is trimmed."
+          }
+        }
+      },
+      "RiderOfferAcceptanceResponse": {
+        "type": "object",
+        "required": [
+          "offer",
+          "delivery"
+        ],
+        "properties": {
+          "offer": {
+            "$ref": "#/components/schemas/RiderOffer"
+          },
+          "delivery": {
+            "type": "object",
+            "required": [
+              "id",
+              "status",
+              "assigned_rider_id",
+              "assigned_at"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 1
+              },
+              "status": {
+                "$ref": "#/components/schemas/DeliveryStatus"
+              },
+              "assigned_rider_id": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 1
+              },
+              "assigned_at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        }
       }
     },
     "responses": {
@@ -3175,6 +3662,36 @@
             }
           }
         }
+      },
+      "RiderOfferNotFound": {
+        "description": "The rider profile or requested offer is unavailable.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "InvalidRiderOfferDecision": {
+        "description": "Invalid JSON or unsupported request fields.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "RiderOfferConflict": {
+        "description": "The offer expired or its current state conflicts with the requested decision.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
       }
     },
     "parameters": {
@@ -3298,6 +3815,16 @@
         "description": "Filter by dispatch job status.",
         "schema": {
           "$ref": "#/components/schemas/DispatchJobStatus"
+        }
+      },
+      "RiderOfferId": {
+        "name": "offer_id",
+        "in": "path",
+        "required": true,
+        "description": "Offer identifier returned by the rider offer APIs.",
+        "schema": {
+          "type": "string",
+          "format": "uuid"
         }
       }
     }

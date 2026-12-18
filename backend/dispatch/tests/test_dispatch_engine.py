@@ -35,6 +35,7 @@ NO_CANDIDATES = {
     "search_history": [{"radius": radius, "candidates_found": 0} for radius in (3, 6, 10)],
 }
 DISPATCH_TEST_SETTINGS = {
+    "TRACKPULSE_ENABLE_DISPATCH_OFFERS": False,
     "TRACKPULSE_DISPATCH_RETRY_SECONDS": 15,
     "TRACKPULSE_DISPATCH_DEADLINE_SECONDS": 120,
     "TRACKPULSE_DISPATCH_LEASE_SECONDS": 60,

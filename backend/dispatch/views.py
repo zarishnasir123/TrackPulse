@@ -177,8 +177,6 @@ def retry_job(request, job_id):
         job = retry_dispatch_job(job_id, actor=request.user, reason=data["reason"])
     except DispatchJob.DoesNotExist:
         return _job_not_found()
-    except DispatchConflict:
-        return error_response(
-            "dispatch_conflict", "Only escalated jobs for placed deliveries can be retried.", status=409
-        )
+    except DispatchConflict as exc:
+        return error_response("dispatch_conflict", str(exc), status=409)
     return JsonResponse({"job": serialize_job(job)}, status=202)

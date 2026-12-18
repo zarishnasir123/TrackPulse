@@ -40,7 +40,11 @@ def cancel_order(customer, order_id):
     order = Order.objects.get(pk=order_id, customer=customer)
     delivery = Delivery.objects.select_for_update().get(order=order)
 
-    if delivery.status != Delivery.Status.PLACED or delivery.assigned_at is not None:
+    if (
+        delivery.status != Delivery.Status.PLACED
+        or delivery.assigned_rider_id is not None
+        or delivery.assigned_at is not None
+    ):
         raise OrderNotCancellable
 
     previous_status = delivery.status

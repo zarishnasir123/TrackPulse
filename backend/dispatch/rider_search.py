@@ -20,25 +20,25 @@ class NearbyRider:
     geographic_distance_km: float
 
 
-def eligible_locations(now):
+def eligible_locations(now, *, availability=RiderProfile.AvailabilityStatus.AVAILABLE):
     freshness = timedelta(seconds=settings.TRACKPULSE_GPS_FRESHNESS_SECONDS)
     return LatestRiderLocation.objects.filter(
         rider__user__is_active=True,
         rider__user__role=User.Role.RIDER,
         rider__is_online=True,
-        rider__availability_status=RiderProfile.AvailabilityStatus.AVAILABLE,
+        rider__availability_status=availability,
         recorded_at__range=(now - freshness, now),
     )
 
 
 class RiderSearchService:
-    def shortlist(self, pickup, *, now=None):
+    def shortlist(self, pickup, *, now=None, excluded_rider_ids=()):
         now = timezone.now() if now is None else now
         max_radius_km = max(settings.TRACKPULSE_SEARCH_RADII_KM)
         bounds = GeoDistanceService.bounding_box(pickup, max_radius_km)
         locations = eligible_locations(now).filter(
             latitude__range=(bounds.min_latitude, bounds.max_latitude),
-        )
+        ).exclude(rider_id__in=excluded_rider_ids)
         if bounds.longitude_ranges:
             longitude_filter = Q()
             for allowed_range in bounds.longitude_ranges:
@@ -68,10 +68,10 @@ class RiderRankingService:
     def __init__(self, router=None):
         self.router = router
 
-    def rank_for_pickup(self, pickup, *, now=None, include_search_history=False):
+    def rank_for_pickup(self, pickup, *, now=None, include_search_history=False, excluded_rider_ids=()):
         router = RoutingService() if self.router is None else self.router
         router.validate_location(pickup)
-        shortlist = RiderSearchService().shortlist(pickup, now=now)
+        shortlist = RiderSearchService().shortlist(pickup, now=now, excluded_rider_ids=excluded_rider_ids)
         radii = sorted(settings.TRACKPULSE_SEARCH_RADII_KM)
         selected_radius = None
         ranked = []

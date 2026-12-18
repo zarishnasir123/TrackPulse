@@ -11,6 +11,7 @@ def serialize_order(order, *, include_history=False):
         "id": delivery.pk,
         "status": delivery.status,
         "created_at": delivery.created_at,
+        "assigned_rider_id": delivery.assigned_rider_id,
         "assigned_at": delivery.assigned_at,
         "picked_up_at": delivery.picked_up_at,
         "delivered_at": delivery.delivered_at,
