@@ -38,6 +38,8 @@ ALLOWED_HOSTS = [
 # Application definition
 
 INSTALLED_APPS = [
+    # Must be first: it replaces runserver with an ASGI server, which WebSockets need.
+    "daphne",
     'django.contrib.admin',
     'django.contrib.auth',
     'django.contrib.contenttypes',
@@ -49,6 +51,7 @@ INSTALLED_APPS = [
     "orders",
     "dispatch",
     "tracking",
+    "live",
     "events",
     "notifications",
     "analytics",
@@ -84,6 +87,7 @@ TEMPLATES = [
 ]
 
 WSGI_APPLICATION = 'config.wsgi.application'
+ASGI_APPLICATION = 'config.asgi.application'
 
 
 # Database
@@ -256,6 +260,7 @@ LOGGING = {
         "dispatch": {"handlers": ["dispatch_console"], "level": "INFO", "propagate": False},
         "events": {"handlers": ["dispatch_console"], "level": "INFO", "propagate": False},
         "tracking": {"handlers": ["dispatch_console"], "level": "INFO", "propagate": False},
+        "live": {"handlers": ["dispatch_console"], "level": "INFO", "propagate": False},
         "orders.delivery_exceptions": {"handlers": ["dispatch_console"], "level": "INFO", "propagate": False},
     },
 }
@@ -340,6 +345,9 @@ try:
     KAFKA_TELEMETRY_TIMEOUT_SECONDS = int(os.getenv("KAFKA_TELEMETRY_TIMEOUT_SECONDS", "3"))
     REDIS_TIMEOUT_SECONDS = float(os.getenv("REDIS_TIMEOUT_SECONDS", "0.5"))
     TRACKPULSE_LOCATION_HISTORY_SECONDS = int(os.getenv("TRACKPULSE_LOCATION_HISTORY_SECONDS", "30"))
+    TRACKPULSE_LOCATION_CACHE_SECONDS = int(os.getenv("TRACKPULSE_LOCATION_CACHE_SECONDS", "60"))
+    TRACKPULSE_LIVE_TICKET_SECONDS = int(os.getenv("TRACKPULSE_LIVE_TICKET_SECONDS", "30"))
+    TRACKPULSE_LIVE_REFRESH_SECONDS = int(os.getenv("TRACKPULSE_LIVE_REFRESH_SECONDS", "15"))
 except ValueError as exc:
     raise ImproperlyConfigured("Live location settings must be numbers.") from exc
 if (
@@ -347,7 +355,30 @@ if (
     or not isfinite(REDIS_TIMEOUT_SECONDS)
     or REDIS_TIMEOUT_SECONDS <= 0
     or TRACKPULSE_LOCATION_HISTORY_SECONDS < 0
+    or TRACKPULSE_LOCATION_CACHE_SECONDS <= 0
+    or TRACKPULSE_LIVE_TICKET_SECONDS <= 0
+    or TRACKPULSE_LIVE_REFRESH_SECONDS <= 0
 ):
     raise ImproperlyConfigured("Live location settings are out of range.")
+
+# The channel layer carries live updates from the Kafka worker to the web server. It uses the same
+# Redis server as the positions, but its own keys.
+CHANNEL_LAYERS = {
+    "default": {
+        "BACKEND": "channels_redis.core.RedisChannelLayer",
+        "CONFIG": {
+            "hosts": [{
+                "address": REDIS_URL,
+                "socket_connect_timeout": REDIS_TIMEOUT_SECONDS,
+                # An open page waits for messages in steps of 5 seconds. The client's default timeout is
+                # just as short, and would close every page that gets no update for that long.
+                "socket_timeout": 15,
+            }],
+            "prefix": "trackpulse:live",
+            # An update that could not be delivered for this many seconds is out of date.
+            "expiry": 10,
+        },
+    },
+}
 
 TEST_RUNNER = "core.test_runner.TrackPulseTestRunner"

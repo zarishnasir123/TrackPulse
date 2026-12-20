@@ -1,6 +1,9 @@
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
+from django.conf import settings
+from django.utils import timezone
+
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
 
@@ -18,6 +21,11 @@ class RiderPosition:
     @property
     def point(self):
         return self.latitude, self.longitude
+
+    @property
+    def is_stale(self):
+        """Whether the signal is lost, because nothing newer has arrived for a while."""
+        return timezone.now() - self.recorded_at > timedelta(seconds=settings.TRACKPULSE_LOCATION_CACHE_SECONDS)
 
     @property
     def sequence(self):

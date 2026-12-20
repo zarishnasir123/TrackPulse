@@ -16,9 +16,18 @@
     const previous = byId("dispatcher-previous");
     const next = byId("dispatcher-next");
     const pageNumber = byId("dispatcher-page-number");
+    const fleetPanel = byId("dispatcher-fleet");
+    const fleetState = byId("dispatcher-fleet-state");
+    const fleetEmpty = byId("dispatcher-fleet-empty");
+    const fleetTable = byId("dispatcher-fleet-table");
+    const fleetRiders = byId("dispatcher-fleet-riders");
     const { dashboardRequests, dashboardError } = window.trackPulseDashboard;
     const { post, read, withAuthLock } = dashboardRequests(dashboard.dataset.csrfUrl);
+    const { connectLive } = window.trackPulseLive;
     const pageSize = 20;
+    const fleetStates = {
+        connecting: "Connecting", live: "Live", reconnecting: "Reconnecting", refused: "Not available",
+    };
     const resolutionLabels = {
         REDISPATCH: "Redispatch delivery",
         RESUME: "Resume delivery",
@@ -30,6 +39,8 @@
     let pending = false;
     let page = 1;
     let lastPage = 1;
+    let fleet;
+    const fleetRows = new Map();
 
     function readable(value) {
         const text = typeof value === "string" ? value.replaceAll("_", " ").toLowerCase() : "";
@@ -81,6 +92,93 @@
         queue.hidden = !usable();
         status(!user ? "Sign-in required" : usable() ? "Checking exceptions" : "Dispatcher account required");
         updateControls();
+        followFleet();
+    }
+
+    function followFleet() {
+        fleetPanel.hidden = !usable();
+        if (!usable()) {
+            const previous = fleet;
+            fleet = undefined;
+            previous?.stop();
+            showFleet([]);
+            return;
+        }
+        fleet ??= connectLive({
+            async requestTicket() {
+                const response = await authenticated(() => post(dashboard.dataset.fleetTicketUrl, { bearer }));
+                if (!response || [401, 403].includes(response.status)) {
+                    return null;
+                }
+                if (!response.ok) {
+                    throw new Error("Ticket request failed");
+                }
+                return response.json();
+            },
+            onMessage(message) {
+                if (message.type === "fleet.snapshot") {
+                    showFleet(message.riders);
+                } else if (message.type === "location.update") {
+                    moveRider(message);
+                }
+            },
+            onState(state) {
+                fleetState.dataset.tone = state === "live" ? "live" : "";
+                fleetState.textContent = fleetStates[state] ?? "";
+                if (state === "refused") {
+                    fleet = undefined;
+                }
+            },
+        });
+    }
+
+    function showFleet(riders) {
+        const known = new Map(fleetRows);
+        fleetRows.clear();
+        fleetRiders.replaceChildren(...riders.map((rider) => {
+            const row = document.createElement("tr");
+            const name = document.createElement("th");
+            name.scope = "row";
+            name.textContent = rider.username;
+            row.append(name);
+            appendText(row, "td", rider.is_online ? readable(rider.availability_status) : "Offline");
+            const delivery = appendText(row, "td", "");
+            const position = appendText(row, "td", "No signal yet");
+            const time = appendText(row, "td", "");
+            fleetRows.set(rider.rider_id, { delivery, position, time, sequence: 0 });
+            showDelivery(rider.rider_id, rider.delivery_id);
+            // A position that arrived while the server was reading the snapshot is newer than the snapshot.
+            const latest = known.get(rider.rider_id)?.latest;
+            const newest = latest && latest.sequence > (rider.location?.sequence ?? 0) ? latest : rider.location;
+            if (newest) {
+                showSignal(rider.rider_id, newest);
+            }
+            return row;
+        }));
+        fleetTable.hidden = riders.length === 0;
+        fleetEmpty.hidden = riders.length > 0;
+    }
+
+    function showDelivery(riderId, deliveryId) {
+        fleetRows.get(riderId).delivery.textContent = deliveryId ? "#" + deliveryId : "None";
+    }
+
+    function showSignal(riderId, position) {
+        const row = fleetRows.get(riderId);
+        row.sequence = position.sequence;
+        row.latest = position;
+        row.position.textContent = position.latitude.toFixed(5) + ", " + position.longitude.toFixed(5);
+        const time = new Date(position.recorded_at).toLocaleTimeString();
+        row.time.textContent = position.is_stale ? "Lost since " + time : time;
+    }
+
+    function moveRider(update) {
+        // A rider who just came online appears with the next snapshot.
+        const row = fleetRows.get(update.rider_id);
+        if (row && update.sequence > row.sequence) {
+            showDelivery(update.rider_id, update.delivery_id);
+            showSignal(update.rider_id, update);
+        }
     }
 
     function saveToken(data) {

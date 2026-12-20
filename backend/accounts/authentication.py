@@ -6,6 +6,25 @@ from .models import AuthSession
 from .tokens import MAX_TOKEN_LENGTH, decode_token
 
 
+def find_active_session(session_id, user_id):
+    """Return the session with its user, or None if it is over.
+
+    It is over once it expires or is revoked, the account is deactivated, or the password changes.
+    """
+    session = AuthSession.objects.select_related("user").filter(
+        pk=session_id,
+        user_id=user_id,
+        user__is_active=True,
+        expires_at__gt=timezone.now(),
+        revoked_at__isnull=True,
+    ).first()
+    if session is None or not constant_time_compare(
+        session.password_state, session.user.get_session_auth_hash()
+    ):
+        return None
+    return session
+
+
 class JWTAuthenticationMiddleware:
     def __init__(self, get_response):
         self.get_response = get_response
@@ -36,16 +55,4 @@ class JWTAuthenticationMiddleware:
         claims = decode_token(parts[1], "access")
         if claims is None:
             return None
-
-        session = AuthSession.objects.select_related("user").filter(
-            pk=claims.session_id,
-            user_id=claims.user_id,
-            user__is_active=True,
-            expires_at__gt=timezone.now(),
-            revoked_at__isnull=True,
-        ).first()
-        if session is None or not constant_time_compare(
-            session.password_state, session.user.get_session_auth_hash()
-        ):
-            return None
-        return session
+        return find_active_session(claims.session_id, claims.user_id)

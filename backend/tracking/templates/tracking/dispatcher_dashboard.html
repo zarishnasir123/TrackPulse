@@ -8,6 +8,7 @@
     <title>Dispatcher dashboard | TrackPulse</title>
     <link rel="stylesheet" href="{% static 'tracking/rider_dashboard.css' %}">
     <script defer src="{% static 'tracking/dashboard_requests.js' %}"></script>
+    <script defer src="{% static 'tracking/live_connection.js' %}"></script>
     <script defer src="{% static 'tracking/dispatcher_dashboard.js' %}"></script>
 </head>
 <body>
@@ -18,7 +19,8 @@
           data-me-url="{% url 'accounts:me' %}"
           data-logout-url="{% url 'accounts:logout' %}"
           data-exception-list-url="{% url 'dispatcher-exceptions:list' %}"
-          data-exception-resolve-url="{% url 'dispatcher-exceptions:resolve' exception_id=0 %}">
+          data-exception-resolve-url="{% url 'dispatcher-exceptions:resolve' exception_id=0 %}"
+          data-fleet-ticket-url="{% url 'live:fleet-ticket' %}">
         <header class="dashboard-header">
             <div>
                 <div class="brand">TrackPulse</div>
@@ -46,6 +48,28 @@
             </div>
             <button class="button button-primary" type="submit">Sign in</button>
         </form>
+
+        <section class="panel live-panel" id="dispatcher-fleet" aria-labelledby="dispatcher-fleet-heading" hidden>
+            <div class="queue-heading">
+                <h2 id="dispatcher-fleet-heading">Live fleet</h2>
+                <p class="connection" id="dispatcher-fleet-state" role="status"></p>
+            </div>
+            <p class="empty-state" id="dispatcher-fleet-empty" hidden>No riders are online.</p>
+            <div class="fleet-scroll">
+                <table class="fleet" id="dispatcher-fleet-table" hidden>
+                    <thead>
+                        <tr>
+                            <th scope="col">Rider</th>
+                            <th scope="col">Availability</th>
+                            <th scope="col">Delivery</th>
+                            <th scope="col">Position</th>
+                            <th scope="col">Last signal</th>
+                        </tr>
+                    </thead>
+                    <tbody id="dispatcher-fleet-riders"></tbody>
+                </table>
+            </div>
+        </section>
 
         <section id="dispatcher-queue" aria-labelledby="dispatcher-queue-heading" hidden>
             <div class="queue-heading">

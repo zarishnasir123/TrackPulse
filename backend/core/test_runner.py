@@ -1,8 +1,9 @@
 """In-memory stand-ins for Kafka and Redis, so that tests never reach a real server."""
+from contextlib import ExitStack
 from unittest.mock import Mock, patch
 
 from django.test.runner import DiscoverRunner
-from django.test.utils import iter_test_cases
+from django.test.utils import iter_test_cases, override_settings
 from fakeredis import FakeRedis, FakeServer
 
 from events.consumer_groups import CONSUMER_GROUPS
@@ -29,12 +30,13 @@ class TrackPulseTestRunner(DiscoverRunner):
     def setup_test_environment(self, **kwargs):
         super().setup_test_environment(**kwargs)
         self._redis = FakeRedis(decode_responses=True)
-        self._replacements = [
+        self._replacements = ExitStack()
+        for replacement in (
             patch("core.redis_client.get_redis", return_value=self._redis),
             patch("events.telemetry._shared_producer", return_value=LoopbackProducer()),
-        ]
-        for replacement in self._replacements:
-            replacement.start()
+            override_settings(CHANNEL_LAYERS={"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}),
+        ):
+            self._replacements.enter_context(replacement)
 
     def build_suite(self, *args, **kwargs):
         suite = super().build_suite(*args, **kwargs)
@@ -43,8 +45,7 @@ class TrackPulseTestRunner(DiscoverRunner):
         return suite
 
     def teardown_test_environment(self, **kwargs):
-        for replacement in self._replacements:
-            replacement.stop()
+        self._replacements.close()
         super().teardown_test_environment(**kwargs)
 
 

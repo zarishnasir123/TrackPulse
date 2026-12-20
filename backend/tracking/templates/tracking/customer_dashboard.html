@@ -8,6 +8,7 @@
     <title>Customer dashboard | TrackPulse</title>
     <link rel="stylesheet" href="{% static 'tracking/rider_dashboard.css' %}">
     <script defer src="{% static 'tracking/dashboard_requests.js' %}"></script>
+    <script defer src="{% static 'tracking/live_connection.js' %}"></script>
     <script defer src="{% static 'tracking/customer_dashboard.js' %}"></script>
 </head>
 <body>
@@ -19,7 +20,8 @@
           data-logout-url="{% url 'accounts:logout' %}"
           data-orders-url="{% url 'orders:orders' %}"
           data-cancel-url="{% url 'customer-deliveries:cancel' delivery_id=0 %}"
-          data-verification-url="{% url 'customer-deliveries:generate-verification' delivery_id=0 %}">
+          data-verification-url="{% url 'customer-deliveries:generate-verification' delivery_id=0 %}"
+          data-live-ticket-url="{% url 'live:delivery-ticket' delivery_id=0 %}">
         <header class="dashboard-header">
             <div>
                 <div class="brand">TrackPulse</div>
@@ -51,6 +53,21 @@
             <p class="verification-code" id="customer-verification-code" aria-label="Delivery code"></p>
             <p>Share this code with your rider at handover.</p>
             <p class="metric-label">Expires at <time id="customer-verification-expiry"></time></p>
+        </section>
+
+        <section class="panel live-panel" id="customer-live" aria-labelledby="customer-live-heading" hidden>
+            <div class="queue-heading">
+                <h2 id="customer-live-heading" tabindex="-1"></h2>
+                <p class="connection" id="customer-live-state" role="status"></p>
+            </div>
+            <dl class="metrics">
+                <div><dt>Status</dt><dd id="customer-live-status"></dd></div>
+                <div><dt>Rider position</dt><dd id="customer-live-position"></dd></div>
+                <div><dt>Last signal</dt><dd id="customer-live-time"></dd></div>
+            </dl>
+            <div class="offer-buttons customer-order-actions">
+                <button class="button button-secondary" id="customer-live-stop" type="button">Stop tracking</button>
+            </div>
         </section>
 
         <section id="customer-deliveries" aria-labelledby="customer-deliveries-heading" hidden>

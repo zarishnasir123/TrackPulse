@@ -1,8 +1,11 @@
 from datetime import datetime
+from functools import partial
 
 from django.conf import settings
+from django.db import transaction
 
 from events.idempotency import Outcome
+from live.broadcast import broadcast_delivery_change, broadcast_position
 from orders.lifecycle import DeliveryStatus
 
 from .location_store import mark_persisted, save_if_newer
@@ -35,7 +38,7 @@ def track_delivered(event):
 
 
 def track_rider_location(event):
-    """Keep the newest position in Redis, and store only one sample per interval in PostgreSQL."""
+    """Keep the newest position in Redis, store one sample per interval in PostgreSQL, and show it live."""
     payload = event.payload
     position = RiderPosition(
         rider_id=payload["rider_id"], latitude=payload["latitude"], longitude=payload["longitude"],
@@ -49,7 +52,10 @@ def track_rider_location(event):
     if position.sequence - persisted >= settings.TRACKPULSE_LOCATION_HISTORY_SECONDS * 1_000_000:
         persist_position(position)
         mark_persisted(position)
-    return Outcome.DUPLICATE if position.sequence == previous else Outcome.HANDLED
+    if position.sequence == previous:
+        return Outcome.DUPLICATE
+    broadcast_position(position)
+    return Outcome.HANDLED
 
 
 def _apply_status(event, status, **changes):
@@ -62,3 +68,4 @@ def _apply_status(event, status, **changes):
     tracking, created = DeliveryTracking.objects.get_or_create(order_id=event.payload["order_id"], defaults=changes)
     if not created:
         DeliveryTracking.objects.filter(pk=tracking.pk, status_changed_at__lt=event.occurred_at).update(**changes)
+    transaction.on_commit(partial(broadcast_delivery_change, event.payload["order_id"]), robust=True)

@@ -1,9 +1,25 @@
+from contextlib import contextmanager
 from functools import lru_cache
 
 import redis
 from django.conf import settings
 from redis.backoff import NoBackoff
 from redis.retry import Retry
+
+from events.errors import DependencyUnavailable
+
+
+class RedisUnavailable(DependencyUnavailable):
+    pass
+
+
+@contextmanager
+def redis_outage_reported():
+    """Turn a lost connection into one error that callers can handle. Also works as a decorator."""
+    try:
+        yield
+    except (redis.ConnectionError, redis.TimeoutError) as exc:
+        raise RedisUnavailable("Redis is not reachable.") from exc
 
 
 @lru_cache(maxsize=1)

@@ -18,11 +18,24 @@
     const verificationHeading = document.getElementById("customer-verification-heading");
     const verificationCode = document.getElementById("customer-verification-code");
     const verificationExpiry = document.getElementById("customer-verification-expiry");
+    const livePanel = document.getElementById("customer-live");
+    const liveHeading = document.getElementById("customer-live-heading");
+    const liveState = document.getElementById("customer-live-state");
+    const liveStatus = document.getElementById("customer-live-status");
+    const livePosition = document.getElementById("customer-live-position");
+    const liveTime = document.getElementById("customer-live-time");
+    const liveStop = document.getElementById("customer-live-stop");
 
     const { dashboardRequests, dashboardError } = window.trackPulseDashboard;
     const { post, read, withAuthLock } = dashboardRequests(dashboard.dataset.csrfUrl);
+    const { connectLive } = window.trackPulseLive;
     const pollInterval = 5000;
     const pageSize = 20;
+    const finishedStatuses = new Set(["DELIVERED", "CANCELLED", "RETURNED"]);
+    const liveStates = {
+        connecting: "Connecting", live: "Live", reconnecting: "Reconnecting",
+        ended: "Delivery finished", refused: "Tracking not available",
+    };
     let accessToken;
     let customerId;
     let state = "restoring";
@@ -36,6 +49,12 @@
     let totalPages = 1;
     let renderedOrders;
     let orderButtons = [];
+    let live;
+
+    function readable(status) {
+        const text = status.replaceAll("_", " ").toLowerCase();
+        return text[0].toUpperCase() + text.slice(1);
+    }
 
     function setText(element, text) {
         if (element.textContent !== text) {
@@ -86,6 +105,7 @@
         empty.hidden = true;
         pagination.hidden = true;
         clearCode();
+        stopLive();
     }
 
     function applyIdentity(user) {
@@ -189,12 +209,12 @@
                 location.className = "metric-label";
                 setText(location, typeof address === "string" ? address : "");
                 const statusLabel = document.createElement("p");
-                const readable = status.replaceAll("_", " ").toLowerCase();
-                setText(statusLabel, readable[0].toUpperCase() + readable.slice(1));
+                setText(statusLabel, readable(status));
                 panel.append(title, location, statusLabel);
-                if (canCancel || status === "ARRIVED_AT_DROPOFF") {
+                if (!finishedStatuses.has(status)) {
                     const actions = document.createElement("div");
                     actions.className = "offer-buttons customer-order-actions";
+                    actions.append(orderButton(deliveryId, "track", "Track live", trackDelivery));
                     if (canCancel) {
                         actions.append(orderButton(deliveryId, "cancel", "Cancel delivery", cancelDelivery));
                     }
@@ -223,7 +243,7 @@
     function orderButton(deliveryId, action, label, handler) {
         const button = document.createElement("button");
         button.type = "button";
-        button.className = "button " + (action === "cancel" ? "button-secondary" : "button-primary");
+        button.className = "button " + (action === "generate" ? "button-primary" : "button-secondary");
         button.textContent = label;
         button.addEventListener("click", () => handler(deliveryId));
         orderButtons.push({ deliveryId, action, button });
@@ -390,6 +410,83 @@
         }
     }
 
+    function stopLive() {
+        const previous = live;
+        live = undefined;
+        previous?.connection.stop();
+        livePanel.hidden = true;
+    }
+
+    function trackDelivery(deliveryId) {
+        if (!canAct(deliveryId, "track")) {
+            return;
+        }
+        stopLive();
+        setText(liveHeading, "Live tracking of delivery #" + deliveryId);
+        setText(liveStatus, "");
+        showPosition(null);
+        livePanel.hidden = false;
+        liveHeading.focus();
+
+        const owner = customerId;
+        const url = dashboard.dataset.liveTicketUrl.replace("/0/", "/" + deliveryId + "/");
+        const current = { sequence: 0 };
+        live = current;
+        current.connection = connectLive({
+            async requestTicket() {
+                const response = await withAuthLock(() => requestDeliveryAction(url, owner));
+                if (!response || [401, 403, 404, 409].includes(response.status)) {
+                    return null;
+                }
+                if (!response.ok) {
+                    throw new Error("Ticket request failed");
+                }
+                return response.json();
+            },
+            onMessage(message) {
+                if (live === current) {
+                    showLive(message);
+                }
+            },
+            onState(state) {
+                if (live === current) {
+                    liveState.dataset.tone = state === "live" ? "live" : "";
+                    setText(liveState, liveStates[state] ?? "");
+                }
+            },
+        });
+    }
+
+    function showLive(message) {
+        if (message.status) {
+            setText(liveStatus, readable(message.status));
+        }
+        if (message.type === "tracking.ended") {
+            live.connection.stop("ended");
+            showPosition(null);
+            return;
+        }
+        const position = message.type === "location.update" ? message : message.location;
+        if (position === null) {
+            showPosition(null);
+        } else if (position.sequence >= live.sequence) {
+            // Updates can overtake each other on the way. Only a newer position may replace the current one.
+            live.sequence = position.sequence;
+            showPosition(position);
+        }
+    }
+
+    function showPosition(position) {
+        if (!position) {
+            setText(livePosition, "Not available");
+            setText(liveTime, "");
+            return;
+        }
+        const time = new Date(position.recorded_at).toLocaleTimeString();
+        setText(livePosition, position.latitude.toFixed(5) + ", " + position.longitude.toFixed(5));
+        setText(liveTime, position.is_stale ? "Signal lost since " + time : time);
+    }
+
     function canAct(deliveryId, action) {
         return state === "ready" && !actionPending && !document.hidden && !pageAway
             && orderButtons.some((control) => control.deliveryId === deliveryId && control.action === action);
@@ -511,6 +608,7 @@
         }
     }
 
+    liveStop.addEventListener("click", stopLive);
     previousPage.addEventListener("click", () => changePage(-1));
     nextPage.addEventListener("click", () => changePage(1));
     document.addEventListener("visibilitychange", () => {

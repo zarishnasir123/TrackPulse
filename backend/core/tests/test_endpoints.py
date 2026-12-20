@@ -96,6 +96,8 @@ class CoreEndpointTests(SimpleTestCase):
             ("rider-deliveries:confirm-return", "delivery_id", "post"),
             ("dispatcher-exceptions:list", None, "get"),
             ("dispatcher-exceptions:resolve", "exception_id", "post"),
+            ("live:delivery-ticket", "delivery_id", "post"),
+            ("live:fleet-ticket", None, "post"),
         ):
             with self.subTest(name=name):
                 url = reverse(name, kwargs={parameter: 123} if parameter else {}).replace("123", "{id}")

@@ -3,7 +3,7 @@
   "info": {
     "title": "TrackPulse API",
     "version": "0.11.0",
-    "description": "TrackPulse uses 15-minute JWT access tokens and a rotating HttpOnly refresh cookie. A login starts a refresh session with a fixed seven-day lifetime.\n\n**Try it out**\n\n1. Register a customer using a new username and email address.\n\n2. Log in with that email and password. Swagger keeps the access token in the current page and sends it on protected requests.\n\n3. Run **Get the current user**. Run **Refresh access** when you need a new access token. Wait for one refresh to finish before sending another. Every successful refresh replaces the cookie. Reuse of a consumed refresh token revokes that session.\n\n4. Test **List sessions**, **Log out**, or **Log out everywhere** to observe how revoking a session affects access.\n\n**Using another client**\n\nKeep cookies between requests. Call GET /api/auth/csrf/ and send the masked token as **X-CSRFToken** with its corresponding cookie on unsafe requests. Send **Authorization: Bearer <access_token>** on protected operations. Send the refresh cookie to **Refresh access**. Swagger obtains the CSRF token and sends the cookies automatically.\n\n**Orders, riders, and dispatch**\n\nUse a customer account to place or track its own orders. Sign in with a rider account to update a profile, availability, or location. Sign in as a dispatcher or admin to read the monitoring lists. Swagger applies the current access token and obtains a CSRF token on supported write operations.\n\n**Candidate ranking and route preview**\n\nUse a dispatcher account to rank nearby riders or preview a driving route. Requests use a prepared local road graph. Estimated travel times come from road lengths and estimated speeds. Road data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database License.\n\n**Gujranwala demo**\n\nCreate an order as a customer and note its delivery.id. As a rider, go online and execute Submit my location using the supplied coordinates. As a dispatcher, run Rank rider candidates for pickup with the delivery ID. Preview a driving route uses the same rider position and pickup. Submit a fresh rider location if the current reading is stale. If you use a road graph for another city, choose coordinates inside its service area.\n\n**Automatic dispatch**\n\nFor the local assignment demo, set TRACKPULSE_ENABLE_DISPATCH_OFFERS=True in backend/.env. Start Kafka and Redis, then run the Django application and the three workers in separate terminals from backend/:\n\n- python manage.py runserver\n- python manage.py run_dispatch_worker\n- python manage.py run_offer_expiry_worker\n- python manage.py run_event_consumer --group trackpulse-tracking-v1\n\nUse a customer account to create an order and an online rider account with a fresh GPS sample to retrieve and respond to the offer. The dispatch worker searches and reserves a rider, then releases its job claim while the offer is pending. Acceptance assigns the delivery; rejection or expiry frees the reservation and can trigger another search before the dispatch deadline. Customers can see their assigned rider’s profile ID on their order. Dispatchers can inspect the current rider, the latest offer, search attempts, and escalated jobs, and can restart an escalated search with an audit reason.\n\n**Verified delivery handover**\n\nFor the Gujranwala order example, each arrival action and Complete delivery offer a sample that sends the GPS reading along with the action. Riders also keep their position up to date with Submit my location, which dispatch uses to find the nearest rider. The default geofence radius is 100 metres and the default location limits are 30 seconds of age and 50 metres of reported accuracy. After the rider confirms drop-off arrival, generate the handover code as the order owner. Use the assigned rider account to submit that code to Complete delivery.\n\n**Delivery exceptions**\n\nAn order owner can cancel a delivery before pickup. An assigned rider can report an exception while executing the delivery. A dispatcher can review the exception and select an available resolution. Before pickup a redispatch can offer the same delivery to a different rider. With a parcel on board, the rider keeps capacity occupied through exception review and return. To confirm a return, send a fresh pickup GPS reading and explicitly confirm that the parcel was handed over."
+    "description": "TrackPulse uses 15-minute JWT access tokens and a rotating HttpOnly refresh cookie. A login starts a refresh session with a fixed seven-day lifetime.\n\n**Try it out**\n\n1. Register a customer using a new username and email address.\n\n2. Log in with that email and password. Swagger keeps the access token in the current page and sends it on protected requests.\n\n3. Run **Get the current user**. Run **Refresh access** when you need a new access token. Wait for one refresh to finish before sending another. Every successful refresh replaces the cookie. Reuse of a consumed refresh token revokes that session.\n\n4. Test **List sessions**, **Log out**, or **Log out everywhere** to observe how revoking a session affects access.\n\n**Using another client**\n\nKeep cookies between requests. Call GET /api/auth/csrf/ and send the masked token as **X-CSRFToken** with its corresponding cookie on unsafe requests. Send **Authorization: Bearer <access_token>** on protected operations. Send the refresh cookie to **Refresh access**. Swagger obtains the CSRF token and sends the cookies automatically.\n\n**Orders, riders, and dispatch**\n\nUse a customer account to place or track its own orders. Sign in with a rider account to update a profile, availability, or location. Sign in as a dispatcher or admin to read the monitoring lists. Swagger applies the current access token and obtains a CSRF token on supported write operations.\n\n**Candidate ranking and route preview**\n\nUse a dispatcher account to rank nearby riders or preview a driving route. Requests use a prepared local road graph. Estimated travel times come from road lengths and estimated speeds. Road data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database License.\n\n**Gujranwala demo**\n\nCreate an order as a customer and note its delivery.id. As a rider, go online and execute Submit my location using the supplied coordinates. As a dispatcher, run Rank rider candidates for pickup with the delivery ID. Preview a driving route uses the same rider position and pickup. Submit a fresh rider location if the current reading is stale. If you use a road graph for another city, choose coordinates inside its service area.\n\n**Automatic dispatch**\n\nFor the local assignment demo, set TRACKPULSE_ENABLE_DISPATCH_OFFERS=True in backend/.env. Start Kafka and Redis, then run the Django application and the workers in separate terminals from backend/:\n\n- python manage.py runserver\n- python manage.py run_dispatch_worker\n- python manage.py run_offer_expiry_worker\n- python manage.py run_event_consumer --group trackpulse-tracking-v1\n\nTo watch a rider move, let the simulator play the rider's phone in another terminal. It signs in, goes online and reports a position every three seconds:\n\n- python manage.py simulate_rider rider@example.com --route a\n\nUse a customer account to create an order and an online rider account with a fresh GPS sample to retrieve and respond to the offer. The dispatch worker searches and reserves a rider, then releases its job claim while the offer is pending. Acceptance assigns the delivery; rejection or expiry frees the reservation and can trigger another search before the dispatch deadline. Customers can see their assigned rider’s profile ID on their order. Dispatchers can inspect the current rider, the latest offer, search attempts, and escalated jobs, and can restart an escalated search with an audit reason.\n\n**Verified delivery handover**\n\nFor the Gujranwala order example, each arrival action and Complete delivery offer a sample that sends the GPS reading along with the action. Riders also keep their position up to date with Submit my location, which dispatch uses to find the nearest rider. The default geofence radius is 100 metres and the default location limits are 30 seconds of age and 50 metres of reported accuracy. After the rider confirms drop-off arrival, generate the handover code as the order owner. Use the assigned rider account to submit that code to Complete delivery.\n\n**Delivery exceptions**\n\nAn order owner can cancel a delivery before pickup. An assigned rider can report an exception while executing the delivery. A dispatcher can review the exception and select an available resolution. Before pickup a redispatch can offer the same delivery to a different rider. With a parcel on board, the rider keeps capacity occupied through exception review and return. To confirm a return, send a fresh pickup GPS reading and explicitly confirm that the parcel was handed over."
   },
   "servers": [
     {
@@ -30,6 +30,10 @@
     {
       "name": "Rider deliveries",
       "description": "Track and execute deliveries assigned to the authenticated rider."
+    },
+    {
+      "name": "Live tracking",
+      "description": "One-time tickets that open a WebSocket for live positions."
     },
     {
       "name": "Dispatch",
@@ -2172,6 +2176,117 @@
           },
           "415": {
             "$ref": "#/components/responses/UnsupportedMediaType"
+          }
+        }
+      }
+    },
+    "/api/live/deliveries/{id}/ticket/": {
+      "post": {
+        "tags": [
+          "Live tracking"
+        ],
+        "operationId": "createDeliveryTrackingTicket",
+        "summary": "Follow my delivery live",
+        "description": "Only the customer who owns the delivery gets a ticket. A browser can't send an access token when it opens a WebSocket, so it exchanges the token for a ticket first. Connect to websocket_path with the query parameter ticket, for example from the browser console: new WebSocket(\"ws://127.0.0.1:8000\" + websocket_path + \"?ticket=\" + ticket). The ticket works once and only for this address. Every reconnect needs a new one. The connection first sends tracking.snapshot with the delivery status and the rider's newest position since the assignment. Every new GPS reading follows as location.update. The sequence only grows, so ignore a position with a smaller one. The server checks the permission again with every regular snapshot. When the delivery is over it sends tracking.ended and closes the connection. Close code 4401 means that the session has ended.",
+        "security": [
+          {
+            "bearerAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CustomerDeliveryId"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RiderDeliveryActionRequest"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/LiveTicketCreated"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/CustomerVerificationDeliveryNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/TrackingEnded"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "503": {
+            "$ref": "#/components/responses/LiveTrackingUnavailable"
+          }
+        }
+      }
+    },
+    "/api/live/fleet/ticket/": {
+      "post": {
+        "tags": [
+          "Live tracking"
+        ],
+        "operationId": "createFleetTrackingTicket",
+        "summary": "Follow the whole fleet live",
+        "description": "For dispatchers and administrators. A browser can't send an access token when it opens a WebSocket, so it exchanges the token for a ticket first. Connect to websocket_path with the query parameter ticket, for example from the browser console: new WebSocket(\"ws://127.0.0.1:8000\" + websocket_path + \"?ticket=\" + ticket). The ticket works once and only for this address. Every reconnect needs a new one. The connection first sends fleet.snapshot with every rider who is online or carries a delivery, and repeats it regularly. The GPS readings of all riders follow as location.update. A position with is_stale has not been renewed for a while, so the signal is lost.",
+        "security": [
+          {
+            "bearerAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RiderDeliveryActionRequest"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/LiveTicketCreated"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "503": {
+            "$ref": "#/components/responses/LiveTrackingUnavailable"
           }
         }
       }
@@ -5133,6 +5248,36 @@
             "minimum": 0
           }
         }
+      },
+      "LiveTicketResponse": {
+        "type": "object",
+        "required": [
+          "ticket",
+          "websocket_path",
+          "expires_in",
+          "refresh_seconds"
+        ],
+        "properties": {
+          "ticket": {
+            "type": "string",
+            "description": "Opens one WebSocket, once, on behalf of the current session."
+          },
+          "websocket_path": {
+            "type": "string",
+            "example": "/ws/tracking/501/",
+            "description": "The only address this ticket is valid for."
+          },
+          "expires_in": {
+            "type": "integer",
+            "example": 30,
+            "description": "Seconds until the ticket expires."
+          },
+          "refresh_seconds": {
+            "type": "integer",
+            "example": 15,
+            "description": "An open connection sends at least one message in this time."
+          }
+        }
       }
     },
     "responses": {
@@ -5683,6 +5828,36 @@
       },
       "DeliveryReturnConfirmationConflict": {
         "description": "The return is not in progress or the rider's latest pickup GPS fix is missing, invalid, stale, inaccurate, or outside the pickup geofence.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "LiveTicketCreated": {
+        "description": "A ticket for one WebSocket connection.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/LiveTicketResponse"
+            }
+          }
+        }
+      },
+      "LiveTrackingUnavailable": {
+        "description": "Redis is not reachable, so no ticket can be issued (live_tracking_unavailable). Try again in a moment.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "TrackingEnded": {
+        "description": "The delivery is delivered, cancelled or returned and can't be tracked any more (tracking_ended).",
         "content": {
           "application/json": {
             "schema": {

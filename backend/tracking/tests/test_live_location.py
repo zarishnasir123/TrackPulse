@@ -22,7 +22,7 @@ from tracking.positions import RiderPosition
 from tracking.services import persist_position
 
 
-@override_settings(TRACKPULSE_LOCATION_HISTORY_SECONDS=30)
+@override_settings(TRACKPULSE_LOCATION_HISTORY_SECONDS=30, TRACKPULSE_LOCATION_CACHE_SECONDS=60)
 class LiveLocationTests(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -58,7 +58,7 @@ class LiveLocationTests(TestCase):
 
         redis = redis_client.get_redis()
         self.assertEqual(redis.keys("*"), [f"rider:{self.rider.pk}:location"])
-        self.assertEqual(redis.ttl(f"rider:{self.rider.pk}:location"), 3600)
+        self.assertEqual(redis.ttl(f"rider:{self.rider.pk}:location"), 60)
 
     def test_a_hundred_readings_leave_one_redis_key_and_ten_history_rows(self):
         for number in range(100):
