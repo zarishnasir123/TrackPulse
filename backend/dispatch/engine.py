@@ -14,7 +14,7 @@ from tracking.routing import GraphUnavailable, OutsideServiceArea
 from .models import DispatchAttempt, DispatchJob
 from .offer_service import create_dispatch_offer
 from .reservation_service import ReservationConflict
-from .rider_search import RiderRankingService, eligible_locations
+from .rider_search import RiderRankingService, eligible_positions
 from .scheduler import DispatchScheduler
 from .services import (
     cancel_locked_job, escalate_expired_job, escalate_job, reassigned_rider_ids, redispatch_excluded_rider_ids,
@@ -209,12 +209,9 @@ def _complete_attempt(job, claim, result, selected, *, outcome, reason, now):
 def _eligible_ranked_candidates(pickup, result, locked_riders, *, now):
     if not locked_riders:
         return ()
-    locations = eligible_locations(now).filter(rider_id__in=locked_riders)
     eligible = {
-        location.rider_id
-        for location in locations
-        if GeoDistanceService.distance_km(
-            pickup, (float(location.latitude), float(location.longitude))
-        ) <= result.radius_km
+        rider_id
+        for rider_id, position in eligible_positions(now, rider_ids=locked_riders).items()
+        if GeoDistanceService.distance_km(pickup, position.point) <= result.radius_km
     }
     return tuple(candidate for candidate in result.candidates if candidate["rider_id"] in eligible)

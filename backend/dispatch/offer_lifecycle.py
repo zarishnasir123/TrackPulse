@@ -14,7 +14,7 @@ from orders.delivery_transitions import append_delivery_history
 from orders.models import ACTIVE_DELIVERY_STATUSES, Delivery, DeliveryStatusHistory
 
 from .models import DeliveryOffer, DispatchJob, RiderReservation
-from .rider_search import eligible_locations
+from .rider_search import eligible_positions
 from .services import cancel_locked_job, schedule_dispatch_retry, set_job_state
 
 
@@ -147,7 +147,7 @@ def _accept_locked_offer(resources, now):
     _validate_response(resources, now)
     if job.deadline_at <= now:
         raise OfferConflict("dispatch_deadline_expired")
-    if not eligible_locations(now, availability=RiderProfile.AvailabilityStatus.RESERVED).filter(rider=rider).exists():
+    if not eligible_positions(now, availability=RiderProfile.AvailabilityStatus.RESERVED, rider_ids=[rider.pk]):
         raise OfferConflict("rider_not_eligible")
     if _rider_has_active_delivery(rider):
         raise OfferConflict("rider_has_active_delivery")

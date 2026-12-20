@@ -1,8 +1,14 @@
-from django.db.models import Q
+from datetime import datetime
 
+from django.conf import settings
+
+from events.idempotency import Outcome
 from orders.lifecycle import DeliveryStatus
 
+from .location_store import mark_persisted, save_if_newer
 from .models import DeliveryTracking
+from .positions import RiderPosition
+from .services import persist_position
 
 NO_LOCATION = {"latitude": None, "longitude": None, "location_recorded_at": None}
 
@@ -29,14 +35,21 @@ def track_delivered(event):
 
 
 def track_rider_location(event):
-    """Move the rider's open order on the map, unless a newer position is already there."""
-    DeliveryTracking.objects.filter(
-        Q(location_recorded_at__isnull=True) | Q(location_recorded_at__lt=event.occurred_at),
-        rider_id=event.payload["rider_id"], status__in=(DeliveryStatus.ASSIGNED, DeliveryStatus.PICKED_UP),
-    ).update(
-        latitude=event.payload["latitude"], longitude=event.payload["longitude"],
-        location_recorded_at=event.occurred_at,
+    """Keep the newest position in Redis, and store only one sample per interval in PostgreSQL."""
+    payload = event.payload
+    position = RiderPosition(
+        rider_id=payload["rider_id"], latitude=payload["latitude"], longitude=payload["longitude"],
+        recorded_at=event.occurred_at, received_at=datetime.fromisoformat(payload["received_at"]),
+        accuracy_meters=payload["accuracy_meters"],
     )
+    previous, persisted = save_if_newer(position)
+    if position.sequence < previous:
+        return Outcome.STALE
+    # A repeated reading is checked too: the worker may have stopped right before it stored the sample.
+    if position.sequence - persisted >= settings.TRACKPULSE_LOCATION_HISTORY_SECONDS * 1_000_000:
+        persist_position(position)
+        mark_persisted(position)
+    return Outcome.DUPLICATE if position.sequence == previous else Outcome.HANDLED
 
 
 def _apply_status(event, status, **changes):

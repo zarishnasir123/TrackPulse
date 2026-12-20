@@ -1,12 +1,11 @@
 from accounts.models import RiderProfile, User
 from orders.delivery_actions import available_delivery_actions
 
+from .location_store import latest_positions
 
-def riders_with_latest_location():
-    return RiderProfile.objects.filter(
-        user__role=User.Role.RIDER,
-        user__is_active=True,
-    ).select_related("latest_location").order_by("pk")
+
+def active_riders():
+    return RiderProfile.objects.filter(user__role=User.Role.RIDER, user__is_active=True).order_by("pk")
 
 
 def serialize_location(location):
@@ -20,7 +19,16 @@ def serialize_location(location):
 
 
 def serialize_rider(rider):
-    latest = getattr(rider, "latest_location", None)
+    return serialize_riders([rider])[0]
+
+
+def serialize_riders(riders):
+    """Serialize several riders together, so that their positions are read in one go."""
+    positions = latest_positions(rider.pk for rider in riders)
+    return [_serialize_rider(rider, positions.get(rider.pk)) for rider in riders]
+
+
+def _serialize_rider(rider, position):
     return {
         "id": rider.pk,
         "user_id": rider.user_id,
@@ -30,7 +38,7 @@ def serialize_rider(rider):
         "last_seen_at": rider.last_seen_at,
         "created_at": rider.created_at,
         "updated_at": rider.updated_at,
-        "latest_location": serialize_location(latest) if latest is not None else None,
+        "latest_location": serialize_location(position) if position is not None else None,
     }
 
 

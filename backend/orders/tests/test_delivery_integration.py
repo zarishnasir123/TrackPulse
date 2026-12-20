@@ -12,16 +12,17 @@ from django.utils import timezone
 
 from accounts.models import RiderProfile, User
 from accounts.tests.test_jwt import PASSWORD, get_api, new_client, post_json
+from core.test_runner import kafka_down, redis_down
 from dispatch.engine import DispatchEngine
 from dispatch.models import DeliveryOffer, DispatchAttempt, DispatchJob, RiderReservation
 from dispatch.reservation_service import ReservationConflict, reserve_rider
 from dispatch.rider_search import RiderRankingService
 from dispatch.services import set_job_state
+from events.models import OutboxEvent
 from orders.models import (
     Delivery, DeliveryAssignmentHistory, DeliveryException, DeliveryStatusHistory, DeliveryVerification, Order,
 )
 from orders.tests.test_delivery_verification_api import POD_TEST_SETTINGS, sign_in
-from tracking.models import LatestRiderLocation
 from tracking.routing import RouteResult
 
 
@@ -44,6 +45,7 @@ ORDER_PAYLOAD = {
     "dropoff_longitude": DROPOFF[1],
 }
 EXCEPTION_LIST_URL = "/api/dispatcher/delivery-exceptions/"
+LOCATION_URL = "/api/riders/me/location/"
 
 
 class DeliveryScenario:
@@ -101,13 +103,17 @@ class DeliveryScenario:
         self.assertEqual(response.status_code, 201)
         return Order.objects.get(pk=response.json()["order"]["id"]).delivery
 
-    def gps(self, rider="rider", position=PICKUP, *, timestamp=None, accuracy=12):
-        response = self.post(rider, "/api/riders/me/location/", {
+    @staticmethod
+    def reading(position=PICKUP, *, timestamp=None, accuracy=12):
+        return {
             "latitude": position[0], "longitude": position[1],
             "recorded_at": (timestamp if timestamp is not None else timezone.now()).isoformat(),
             "accuracy_meters": accuracy,
-        })
-        self.assertEqual(response.status_code, 201)
+        }
+
+    def gps(self, rider="rider", position=PICKUP, *, accuracy=12):
+        response = self.post(rider, LOCATION_URL, self.reading(position, accuracy=accuracy))
+        self.assertEqual(response.status_code, 202)
         return response
 
     def offer_next(self, delivery, rider="rider"):
@@ -185,11 +191,8 @@ class DeliveryLifecycleEndToEndTests(DeliveryScenario, TestCase):
             )
         self.action(delivery, "start-pickup", Delivery.Status.EN_ROUTE_TO_PICKUP)
         arrive_url = self.rider_url(delivery, "arrive-pickup")
-        stale_time = timezone.now() - timedelta(seconds=31)
-        LatestRiderLocation.objects.filter(rider=self.rider).update(
-            recorded_at=stale_time, received_at=stale_time,
-        )
-        self.assert_error(self.post("rider", arrive_url), 409, "gps_location_stale")
+        stale = self.reading(timestamp=timezone.now() - timedelta(seconds=31))
+        self.assert_error(self.post("rider", arrive_url, stale), 409, "gps_location_stale")
         for position, accuracy, error in (
             (PICKUP, 65, "gps_accuracy_insufficient"),
             (DROPOFF, 12, "outside_pickup_geofence"),
@@ -229,6 +232,23 @@ class DeliveryLifecycleEndToEndTests(DeliveryScenario, TestCase):
         self.assertEqual(offer.status, DeliveryOffer.Status.ACCEPTED)
         other_delivery = self.place_delivery("other_customer")
         self.assertEqual(self.offer_next(other_delivery).reservation.rider_id, self.rider.pk)
+
+    def test_kafka_and_redis_outage_stops_live_tracking_but_not_the_delivery(self):
+        delivery, _ = self.assigned_delivery()
+        with kafka_down(), redis_down():
+            self.assert_error(self.post("rider", LOCATION_URL, self.reading()), 503, "location_not_accepted")
+            self.action(delivery, "start-pickup", Delivery.Status.EN_ROUTE_TO_PICKUP)
+            self.action(delivery, "arrive-pickup", Delivery.Status.ARRIVED_AT_PICKUP, data=self.reading())
+            self.action(delivery, "confirm-pickup", Delivery.Status.PICKED_UP)
+            self.action(delivery, "start-transit", Delivery.Status.IN_TRANSIT)
+            at_dropoff = self.reading(DROPOFF)
+            self.action(delivery, "arrive-dropoff", Delivery.Status.ARRIVED_AT_DROPOFF, data=at_dropoff)
+            code = {"otp": self.generate_code(delivery)["otp"]}
+            self.action(delivery, "complete", Delivery.Status.DELIVERED, data={**code, **at_dropoff})
+        # The event is safe in the outbox until Kafka is back.
+        self.assertEqual(OutboxEvent.objects.get(event_type="delivery.delivered").status, "PENDING")
+        arrival = delivery.status_history.get(new_status=Delivery.Status.ARRIVED_AT_DROPOFF)
+        self.assertEqual((arrival.metadata["distance_meters"], arrival.metadata["accuracy_meters"]), (0, 12))
 
     def test_cancellation_during_search_invalidates_claim_and_blocks_stale_result(self):
         delivery = self.place_delivery()
@@ -417,8 +437,8 @@ class DeliveryLifecycleEndToEndTests(DeliveryScenario, TestCase):
         self.assert_error(self.post("rider", confirm_url, {"handover_confirmed": True}), 409, "outside_pickup_geofence")
         self.assert_error(self.post("other_rider", confirm_url, {"handover_confirmed": True}), 404)
         self.assert_current_state(delivery, Delivery.Status.RETURNING, "BUSY")
-        self.gps()
-        self.action(delivery, "confirm-return", Delivery.Status.RETURNED, data={"handover_confirmed": True})
+        handover = {"handover_confirmed": True, **self.reading(PICKUP)}
+        self.action(delivery, "confirm-return", Delivery.Status.RETURNED, data=handover)
         self.action(delivery, "confirm-return", Delivery.Status.RETURNED, data={"handover_confirmed": True})
         self.assert_current_state(delivery, Delivery.Status.RETURNED, "AVAILABLE")
         assignment = DeliveryAssignmentHistory.objects.get(delivery=delivery, rider=self.rider)

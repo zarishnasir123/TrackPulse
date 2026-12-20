@@ -252,6 +252,14 @@ class ConsumerCommandTests(SimpleTestCase):
             self.run_command(consumer)
         consumer.close.assert_called_once_with()
 
+    def test_database_connection_stays_open_while_messages_arrive(self):
+        consumer = Mock(**{"process_next.side_effect": [True, True, False, True, EventProcessingError("the end")]})
+        with patch.object(run_event_consumer, "close_old_connections") as release:
+            with self.assertRaises(CommandError):
+                self.run_command(consumer)
+        # Once when there was nothing to do, and once at the end.
+        self.assertEqual(release.call_count, 2)
+
     def test_configured_groups_follow_the_plan(self):
         order, dispatch, delivery, location = (
             settings.KAFKA_ORDER_TOPIC, settings.KAFKA_DISPATCH_TOPIC,

@@ -1,13 +1,15 @@
 from datetime import datetime, timedelta, timezone
-from decimal import Decimal
 from unittest.mock import Mock, patch
 
 from django.test import SimpleTestCase, TestCase, override_settings
 
 from accounts.models import RiderProfile, User
+from core.test_runner import redis_down
 from dispatch.rider_search import NearbyRider, RiderRankingService, RiderSearchService
 from tracking.geo_distance import GeoDistanceService
+from tracking.location_store import save_if_newer
 from tracking.models import LatestRiderLocation
+from tracking.positions import RiderPosition
 from tracking.routing import GraphUnavailable, OutsideServiceArea, RouteNotFound
 
 
@@ -21,17 +23,6 @@ class GeoDistanceTests(SimpleTestCase):
         self.assertAlmostEqual(
             GeoDistanceService.distance_km(PICKUP, (32.1977, 74.1945)), 1.112, places=3
         )
-
-    def test_bounding_box_wraps_the_antimeridian(self):
-        bounds = GeoDistanceService.bounding_box((0, 179.98), 10)
-        self.assertEqual(len(bounds.longitude_ranges), 2)
-        self.assertTrue(any(low <= -179.98 <= high for low, high in bounds.longitude_ranges))
-        self.assertTrue(any(low <= 179.98 <= high for low, high in bounds.longitude_ranges))
-
-    def test_bounding_box_reaching_a_pole_accepts_all_longitudes(self):
-        bounds = GeoDistanceService.bounding_box((89.99, 12), 10)
-        self.assertEqual(bounds.max_latitude, 90.0)
-        self.assertEqual(bounds.longitude_ranges, ())
 
 
 @override_settings(
@@ -50,13 +41,11 @@ class RiderSearchTests(TestCase):
             user=user, is_online=is_online, availability_status=availability
         )
         if recorded_at is not None:
-            LatestRiderLocation.objects.create(
-                rider=rider,
-                latitude=Decimal(str(latitude)),
-                longitude=Decimal(str(longitude)),
-                recorded_at=recorded_at,
-            )
+            save_if_newer(RiderPosition(rider.pk, latitude, longitude, recorded_at, received_at=recorded_at))
         return rider
+
+    def shortlisted(self, pickup=PICKUP):
+        return [rider.rider_id for rider in RiderSearchService().shortlist(pickup, now=NOW)]
 
     def test_filters_current_role_availability_and_gps_freshness(self):
         eligible = self.add_rider("fresh", recorded_at=NOW - timedelta(seconds=15))
@@ -69,22 +58,39 @@ class RiderSearchTests(TestCase):
         self.add_rider("future", recorded_at=NOW + timedelta(microseconds=1))
         self.add_rider("no-gps", recorded_at=None)
 
-        with self.assertNumQueries(1):
-            shortlist = RiderSearchService().shortlist(PICKUP, now=NOW)
+        shortlist = RiderSearchService().shortlist(PICKUP, now=NOW)
         self.assertEqual([rider.rider_id for rider in shortlist], [eligible.pk])
         self.assertEqual(shortlist[0].username, "fresh")
 
-    def test_bounding_box_prefilters_far_points_and_radius_excludes_corner(self):
-        nearest = self.add_rider("near")
-        self.add_rider("outside-box", latitude=32.4)
-        self.add_rider("inside-box-outside-radius", latitude=32.2677, longitude=74.2845)
-        with patch.object(
-            GeoDistanceService, "distance_km", wraps=GeoDistanceService.distance_km
-        ) as distance:
-            shortlist = RiderSearchService().shortlist(PICKUP, now=NOW)
+    def test_number_of_queries_does_not_grow_with_the_riders(self):
+        for number in range(5):
+            self.add_rider(f"rider-{number}")
+        # One query for the eligible riders and one for the names of the nearest.
+        with self.assertNumQueries(2):
+            self.assertEqual(len(self.shortlisted()), 5)
 
-        self.assertEqual(distance.call_count, 2)
-        self.assertEqual([rider.rider_id for rider in shortlist], [nearest.pk])
+    def test_riders_outside_the_largest_radius_are_left_out(self):
+        nearest = self.add_rider("near")
+        self.add_rider("far-north", latitude=32.4)
+        self.add_rider("just-outside", latitude=32.2677, longitude=74.2845)
+        self.assertEqual(self.shortlisted(), [nearest.pk])
+
+    def test_last_sample_is_used_when_redis_has_no_position_but_only_if_it_is_fresh(self):
+        fresh, stale = self.add_rider("fresh", recorded_at=None), self.add_rider("stale", recorded_at=None)
+        for rider, age in ((fresh, 10), (stale, 16)):
+            LatestRiderLocation.objects.create(
+                rider=rider, latitude=PICKUP[0], longitude=PICKUP[1], recorded_at=NOW - timedelta(seconds=age),
+            )
+        self.assertEqual(self.shortlisted(), [fresh.pk])
+        with redis_down(), self.assertLogs("tracking", "WARNING"):
+            self.assertEqual(self.shortlisted(), [fresh.pk])
+
+    def test_position_in_redis_counts_even_if_the_last_sample_is_old(self):
+        rider = self.add_rider("moving", recorded_at=NOW - timedelta(seconds=2))
+        LatestRiderLocation.objects.create(
+            rider=rider, latitude=32.4, longitude=PICKUP[1], recorded_at=NOW - timedelta(seconds=28),
+        )
+        self.assertEqual(self.shortlisted(), [rider.pk])
 
     @override_settings(TRACKPULSE_MAX_SHORTLISTED_RIDERS=2)
     def test_shortlist_limits_and_orders_by_distance_then_rider_id(self):
@@ -93,15 +99,12 @@ class RiderSearchTests(TestCase):
         second = self.add_rider("second")
         self.add_rider("third")
 
-        shortlist = RiderSearchService().shortlist(PICKUP, now=NOW)
-        self.assertEqual([rider.rider_id for rider in shortlist], [first.pk, second.pk])
+        self.assertEqual(self.shortlisted(), [first.pk, second.pk])
 
-    def test_antimeridian_range_is_applied_to_actual_location_query(self):
+    def test_distance_is_short_across_the_antimeridian(self):
         eligible = self.add_rider("across", latitude=0, longitude=-179.98)
         self.add_rider("far", latitude=0, longitude=-179.8)
-
-        shortlist = RiderSearchService().shortlist((0, 179.98), now=NOW)
-        self.assertEqual([rider.rider_id for rider in shortlist], [eligible.pk])
+        self.assertEqual(self.shortlisted((0, 179.98)), [eligible.pk])
 
 
 @override_settings(

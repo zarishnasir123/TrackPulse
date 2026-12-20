@@ -7,6 +7,7 @@ from django.views.decorators.http import require_safe
 from accounts.models import User
 from accounts.permissions import require_roles
 from core.api import api_methods, error_response, form_data, validation_error
+from events.producer import PublishError
 from orders.models import DeliveryException
 
 from . import services
@@ -48,12 +49,17 @@ def rider_location(request):
     if error is not None:
         return error
     try:
-        location = services.record_rider_location(request.user, **data)
+        position = services.report_rider_location(request.user, **data)
     except services.StaleLocation as exc:
         return error_response("stale_location", str(exc), status=409)
     except services.FutureLocation as exc:
         return validation_error({"recorded_at": [str(exc)]})
-    return JsonResponse({"location": serialize_location(location)}, status=201)
+    except PublishError:
+        return error_response(
+            "location_not_accepted", "The location could not be accepted right now. Send it again.", status=503,
+        )
+    # 202: Kafka has the reading, and the tracking consumer will store it in a moment.
+    return JsonResponse({"location": serialize_location(position)}, status=202)
 
 
 @never_cache

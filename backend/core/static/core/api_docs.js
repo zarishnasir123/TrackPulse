@@ -163,7 +163,7 @@
                 }
                 setHeader(request, "X-CSRFToken", token);
             }
-            if (operation === submitLocation) {
+            if (operation === submitLocation || executesRiderDelivery) {
                 stampLocationExample(request);
             }
             return request;

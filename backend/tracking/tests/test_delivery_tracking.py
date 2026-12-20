@@ -1,17 +1,19 @@
 from datetime import timedelta
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from accounts.models import RiderProfile, User
 from events.event_types import AggregateType, EventType
-from events.factory import build_event
+from events.factory import build_event, build_rider_location_updated_event
 from orders.services import create_order
 from orders.tests.test_orders import ORDER_DATA
 from tracking import handlers
 from tracking.models import DeliveryTracking
+from tracking.positions import RiderPosition
 
 
+@override_settings(TRACKPULSE_LOCATION_HISTORY_SECONDS=30)
 class DeliveryTrackingTests(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -39,12 +41,10 @@ class DeliveryTrackingTests(TestCase):
         )
 
     def gps(self, latitude, minutes, rider=0):
-        handlers.track_rider_location(build_event(
-            event_type=EventType.RIDER_LOCATION_UPDATED, aggregate_type=AggregateType.RIDER,
-            aggregate_id=self.riders[rider].pk,
-            payload={"rider_id": self.riders[rider].pk, "latitude": latitude, "longitude": 74.1945},
-            occurred_at=self.at(minutes),
-        ))
+        handlers.track_rider_location(build_rider_location_updated_event(RiderPosition(
+            rider_id=self.riders[rider].pk, latitude=latitude, longitude=74.1945,
+            recorded_at=self.at(minutes), received_at=self.at(minutes),
+        )))
 
     def latitude(self):
         value = DeliveryTracking.objects.get().latitude

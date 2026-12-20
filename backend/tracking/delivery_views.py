@@ -13,14 +13,22 @@ from orders.lifecycle import ACTIVE_DELIVERY_STATUSES, InvalidDeliveryTransition
 from orders.models import Delivery
 from orders.selectors import deliveries_for_rider
 
+from .forms import LocationEvidenceForm
 from .selectors import serialize_delivery_history_event, serialize_rider_delivery
 
 
-class CompleteDeliveryForm(forms.Form):
+class CompleteDeliveryForm(LocationEvidenceForm):
     otp = forms.RegexField(
         regex=r"\A[0-9]{6}\Z", max_length=6, strip=False,
         error_messages={"invalid": "Enter a six-digit verification code."},
     )
+
+
+ACTION_FORMS = {
+    "arrive-pickup": LocationEvidenceForm,
+    "arrive-dropoff": LocationEvidenceForm,
+    "complete": CompleteDeliveryForm,
+}
 
 
 def _not_found():
@@ -58,8 +66,7 @@ def delivery_detail(request, delivery_id, *, history=False):
 @require_roles(User.Role.RIDER)
 @sensitive_variables("data")
 def delivery_action(request, delivery_id, *, action):
-    form = CompleteDeliveryForm if action == "complete" else forms.Form
-    data, error = form_data(request, form, allow_empty=True)
+    data, error = form_data(request, ACTION_FORMS.get(action, forms.Form), allow_empty=True)
     if error is not None:
         return error
 

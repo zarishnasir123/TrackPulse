@@ -9,10 +9,14 @@ from django.conf import settings
 from django.test import SimpleTestCase, override_settings
 
 from events.event_types import AggregateType, EventType
-from events.factory import build_event, build_order_cancelled_event, build_order_created_event
+from events.factory import (
+    build_event, build_order_cancelled_event, build_order_created_event, build_rider_location_updated_event,
+)
 from events.routing import TOPIC_SETTINGS, route_event
-from events.schemas import EventValidationError
+from events.schemas import EventValidationError, parse_event
+from events.telemetry import publish_telemetry
 from orders.models import Delivery, Order
+from tracking.positions import RiderPosition
 
 
 def order_created(**changes):
@@ -118,6 +122,36 @@ class OrderEventTests(SimpleTestCase):
         self.assertNotEqual(created.event_id, cancelled.event_id)
         self.assertEqual(route_event(created), route_event(cancelled))
         self.assertEqual(route_event(cancelled).key, "101")
+
+
+class RiderLocationEventTests(SimpleTestCase):
+    def event(self, **changes):
+        at = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
+        reading = {
+            "rider_id": 101, "latitude": 32.1877, "longitude": 74.1945, "recorded_at": at, "received_at": at,
+            "accuracy_meters": 12.5,
+        }
+        return build_rider_location_updated_event(RiderPosition(**{**reading, **changes}))
+
+    def test_same_reading_always_gets_the_same_event_id(self):
+        first = self.event()
+        sent_again = self.event(received_at=first.occurred_at + timedelta(seconds=4))
+        self.assertEqual(first.event_id, sent_again.event_id)
+        self.assertEqual(route_event(first).key, "101")
+        for changes in ({"rider_id": 102}, {"recorded_at": first.occurred_at + timedelta(milliseconds=1)}):
+            with self.subTest(changes=changes):
+                self.assertNotEqual(self.event(**changes).event_id, first.event_id)
+
+    def test_accuracy_is_a_number_or_missing(self):
+        for value in (12.5, None):
+            event = self.event(accuracy_meters=value)
+            self.assertEqual(parse_event(json.dumps(event.to_dict())), event)
+        with self.assertRaisesMessage(EventValidationError, "accuracy_meters must be float or NoneType"):
+            self.event(accuracy_meters="12")
+
+    def test_business_event_cannot_skip_the_outbox(self):
+        with self.assertRaisesMessage(ValueError, "must be saved to the outbox"):
+            publish_telemetry(order_created())
 
 
 class EventRoutingTests(SimpleTestCase):

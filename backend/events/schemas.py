@@ -13,7 +13,8 @@ class EventValidationError(ValueError):
 @dataclass(frozen=True)
 class PayloadSchema:
     version: int
-    fields: dict[str, type]
+    # The exact type of every field, or a tuple of types if there is more than one.
+    fields: dict[str, type | tuple[type, ...]]
 
 
 DELIVERY_FIELDS = {"delivery_id": int, "order_id": int, "customer_id": int, "rider_id": int}
@@ -33,7 +34,10 @@ PAYLOAD_SCHEMAS = {
     EventType.DELIVERY_PICKED_UP: PayloadSchema(version=1, fields=DELIVERY_FIELDS),
     EventType.DELIVERY_DELIVERED: PayloadSchema(version=1, fields=DELIVERY_FIELDS),
     EventType.RIDER_LOCATION_UPDATED: PayloadSchema(
-        version=1, fields={"rider_id": int, "latitude": float, "longitude": float},
+        version=2, fields={
+            "rider_id": int, "latitude": float, "longitude": float,
+            "accuracy_meters": (float, type(None)), "received_at": str,
+        },
     ),
 }
 
@@ -104,8 +108,10 @@ def validate_payload(event_type, payload):
             f"Invalid '{event_type}' payload: missing fields {missing}, unexpected fields {unexpected}."
         )
 
-    for name, expected_type in schema.fields.items():
+    for name, expected in schema.fields.items():
+        allowed = expected if isinstance(expected, tuple) else (expected,)
         # Compare exact types: isinstance() would accept True as an int.
-        if type(payload[name]) is not expected_type:
-            raise EventValidationError(f"Invalid '{event_type}' payload: {name} must be {expected_type.__name__}.")
+        if type(payload[name]) not in allowed:
+            names = " or ".join(allowed_type.__name__ for allowed_type in allowed)
+            raise EventValidationError(f"Invalid '{event_type}' payload: {name} must be {names}.")
     return schema

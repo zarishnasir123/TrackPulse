@@ -48,16 +48,13 @@ class DeliveryEventTests(DeliveryScenario, TestCase):
     def test_every_step_saves_its_event_for_the_right_topic_and_key(self):
         delivery = self.deliver()
         events = [(event.event_type, event.topic, event.message_key) for event in OutboxEvent.objects.all()]
-        order, key, rider = str(delivery.order_id), str(delivery.pk), str(self.rider.pk)
-        location = ("rider.location.updated", "location-events", rider)
+        order, key = str(delivery.order_id), str(delivery.pk)
+        # The rider's GPS readings are not here, because they skip the outbox.
         self.assertEqual(events, [
             ("order.created", "order-events", order),
-            location,
             ("assignment.offered", "dispatch-events", key),
             ("delivery.assigned", "delivery-events", key),
-            location,
             ("delivery.picked_up", "delivery-events", key),
-            location,
             ("delivery.delivered", "delivery-events", key),
         ])
         delivered = OutboxEvent.objects.last().payload
@@ -92,7 +89,7 @@ class DeliveryEventTests(DeliveryScenario, TestCase):
 
     def test_tracking_ends_the_same_in_any_order_of_arrival(self):
         self.deliver()
-        events = list(OutboxEvent.objects.exclude(event_type="rider.location.updated"))
+        events = list(OutboxEvent.objects.all())
         for seed in range(5):
             with self.subTest(seed=seed):
                 DeliveryTracking.objects.all().delete()
@@ -103,8 +100,10 @@ class DeliveryEventTests(DeliveryScenario, TestCase):
                         handler(parse_event(json.dumps(event.payload)))
                 self.assertEqual(DeliveryTracking.objects.get().status, "DELIVERED")
 
+    @override_settings(TRACKPULSE_LOCATION_HISTORY_SECONDS=0)
     def test_tracking_follows_the_rider_until_the_delivery_ends(self):
         delivery, _ = self.assigned_delivery()
+        consume(OutboxEvent.objects.all())
         self.at_dropoff(delivery)
         consume(OutboxEvent.objects.all())
         tracking = DeliveryTracking.objects.get()

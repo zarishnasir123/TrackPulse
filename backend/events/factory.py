@@ -1,5 +1,5 @@
 from datetime import UTC
-from uuid import uuid4
+from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from django.utils import timezone
 
@@ -9,7 +9,7 @@ from .schemas import DomainEvent, EventValidationError, validate_payload
 EVENT_SOURCE = "trackpulse"
 
 
-def build_event(*, event_type, aggregate_type, aggregate_id, payload, occurred_at=None):
+def build_event(*, event_type, aggregate_type, aggregate_id, payload, occurred_at=None, event_id=None):
     """Validate one business fact and wrap it in the standard event envelope."""
     schema = validate_payload(event_type, payload)
     if aggregate_id in (None, ""):
@@ -20,7 +20,7 @@ def build_event(*, event_type, aggregate_type, aggregate_id, payload, occurred_a
         raise EventValidationError("occurred_at must include a time zone.")
 
     return DomainEvent(
-        event_id=uuid4(),
+        event_id=event_id or uuid4(),
         event_type=EventType(event_type),
         event_version=schema.version,
         occurred_at=occurred_at.astimezone(UTC),
@@ -111,15 +111,17 @@ def _build_delivery_event(event_type, delivery, occurred_at):
     )
 
 
-def build_rider_location_updated_event(location):
+def build_rider_location_updated_event(position):
     """Use the GPS reading's own time, so consumers can tell an old position from a new one."""
     return build_event(
         event_type=EventType.RIDER_LOCATION_UPDATED,
         aggregate_type=AggregateType.RIDER,
-        aggregate_id=location.rider_id,
+        aggregate_id=position.rider_id,
         payload={
-            "rider_id": location.rider_id,
-            "latitude": float(location.latitude), "longitude": float(location.longitude),
+            "rider_id": position.rider_id, "latitude": position.latitude, "longitude": position.longitude,
+            "accuracy_meters": position.accuracy_meters, "received_at": position.received_at.isoformat(),
         },
-        occurred_at=location.recorded_at,
+        occurred_at=position.recorded_at,
+        # The same reading always gets the same ID, also when the phone sends it once more.
+        event_id=uuid5(NAMESPACE_URL, f"trackpulse:rider:{position.rider_id}:location:{position.sequence}"),
     )

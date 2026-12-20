@@ -1,8 +1,13 @@
+from unittest.mock import patch
+
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from accounts.models import RiderProfile, User
 from accounts.services import start_session
+from tracking.location_store import latest_positions, save_if_newer
+from tracking.positions import RiderPosition
 
 
 TEST_PASSWORD = "River-Transit-Example-313!"
@@ -110,6 +115,19 @@ class DispatcherMonitoringTests(TestCase):
         profiles = response.json()["results"]
         self.assertEqual([profile["user_id"] for profile in profiles], [rider.pk])
         self.assertIsNone(profiles[0]["latest_location"])
+
+    def test_rider_list_reads_all_live_positions_in_one_go(self):
+        now = timezone.now()
+        for number in range(3):
+            rider = RiderProfile.objects.create(user=self.create_user(f"live_rider_{number}", User.Role.RIDER))
+            save_if_newer(RiderPosition(rider.pk, 31.0 + number, 74.0, recorded_at=now, received_at=now))
+        dispatcher = self.client_for(self.dispatcher)
+        with patch("tracking.selectors.latest_positions", wraps=latest_positions) as read:
+            riders = dispatcher.get(reverse("dispatch:riders")).json()["results"]
+        self.assertEqual(read.call_count, 1)
+        self.assertEqual(
+            [rider["latest_location"]["latitude"] for rider in riders], ["31.000000", "32.000000", "33.000000"],
+        )
 
     def test_invalid_filters_and_pagination_return_field_errors(self):
         dispatcher = self.client_for(self.dispatcher)

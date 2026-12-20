@@ -3,12 +3,11 @@ from datetime import timedelta
 from heapq import nsmallest
 
 from django.conf import settings
-from django.db.models import Q
 from django.utils import timezone
 
 from accounts.models import RiderProfile, User
 from tracking.geo_distance import GeoDistanceService
-from tracking.models import LatestRiderLocation
+from tracking.location_store import latest_positions
 from tracking.routing import OutsideServiceArea, RouteNotFound, RoutingService
 
 
@@ -20,48 +19,45 @@ class NearbyRider:
     geographic_distance_km: float
 
 
-def eligible_locations(now, *, availability=RiderProfile.AvailabilityStatus.AVAILABLE):
-    freshness = timedelta(seconds=settings.TRACKPULSE_GPS_FRESHNESS_SECONDS)
-    return LatestRiderLocation.objects.filter(
-        rider__user__is_active=True,
-        rider__user__role=User.Role.RIDER,
-        rider__is_online=True,
-        rider__availability_status=availability,
-        recorded_at__range=(now - freshness, now),
+def eligible_positions(now, *, availability=RiderProfile.AvailabilityStatus.AVAILABLE, rider_ids=None):
+    """Return the positions of the riders who can take a delivery right now, by rider ID.
+
+    PostgreSQL decides who is eligible, and the location store only knows where they are.
+    A rider without a fresh position is left out until the next GPS reading arrives.
+    """
+    riders = RiderProfile.objects.filter(
+        user__is_active=True, user__role=User.Role.RIDER, is_online=True, availability_status=availability,
     )
+    if rider_ids is not None:
+        riders = riders.filter(pk__in=rider_ids)
+    oldest = now - timedelta(seconds=settings.TRACKPULSE_GPS_FRESHNESS_SECONDS)
+    return {
+        rider_id: position
+        for rider_id, position in latest_positions(riders.values_list("pk", flat=True)).items()
+        if oldest <= position.recorded_at <= now
+    }
 
 
 class RiderSearchService:
     def shortlist(self, pickup, *, now=None, excluded_rider_ids=()):
-        now = timezone.now() if now is None else now
+        """Return the nearest eligible riders within the largest search radius."""
+        positions = eligible_positions(timezone.now() if now is None else now)
         max_radius_km = max(settings.TRACKPULSE_SEARCH_RADII_KM)
-        bounds = GeoDistanceService.bounding_box(pickup, max_radius_km)
-        locations = eligible_locations(now).filter(
-            latitude__range=(bounds.min_latitude, bounds.max_latitude),
-        ).exclude(rider_id__in=excluded_rider_ids)
-        if bounds.longitude_ranges:
-            longitude_filter = Q()
-            for allowed_range in bounds.longitude_ranges:
-                longitude_filter |= Q(longitude__range=allowed_range)
-            locations = locations.filter(longitude_filter)
-
-        candidates = self._nearby(locations, pickup, max_radius_km)
-        return nsmallest(
-            settings.TRACKPULSE_MAX_SHORTLISTED_RIDERS,
-            candidates,
-            key=lambda rider: (rider.geographic_distance_km, rider.rider_id),
-        )
-
-    @staticmethod
-    def _nearby(locations, pickup, max_radius_km):
-        rows = locations.values_list(
-            "rider_id", "rider__user__username", "latitude", "longitude"
-        ).iterator()
-        for rider_id, username, latitude, longitude in rows:
-            point = (float(latitude), float(longitude))
-            distance_km = GeoDistanceService.distance_km(pickup, point)
+        nearby = []
+        for rider_id in positions.keys() - set(excluded_rider_ids):
+            distance_km = GeoDistanceService.distance_km(pickup, positions[rider_id].point)
             if distance_km <= max_radius_km:
-                yield NearbyRider(rider_id, username, point, distance_km)
+                nearby.append((distance_km, rider_id))
+        nearest = nsmallest(settings.TRACKPULSE_MAX_SHORTLISTED_RIDERS, nearby)
+
+        usernames = dict(
+            RiderProfile.objects.filter(pk__in=[rider_id for _, rider_id in nearest])
+            .values_list("pk", "user__username")
+        )
+        return [
+            NearbyRider(rider_id, usernames[rider_id], positions[rider_id].point, distance_km)
+            for distance_km, rider_id in nearest if rider_id in usernames
+        ]
 
 
 class RiderRankingService:

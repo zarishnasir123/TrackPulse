@@ -228,7 +228,7 @@ def start_delivery_return(delivery_id, *, actor):
 
 
 @transaction.atomic
-def confirm_delivery_return(delivery_id, *, actor, handover_confirmed):
+def confirm_delivery_return(delivery_id, *, actor, handover_confirmed, reading=None):
     if handover_confirmed is not True:
         raise ValueError("Parcel handover must be confirmed.")
     delivery, rider = lock_rider_delivery(delivery_id, actor)
@@ -238,7 +238,7 @@ def confirm_delivery_return(delivery_id, *, actor, handover_confirmed):
     validate_exception_transition(delivery.status, Delivery.Status.RETURNED)
 
     now = timezone.now()
-    location = validate_arrival(rider, delivery, target="pickup", now=now)
+    location = validate_arrival(rider, delivery, target="pickup", now=now, reading=reading)
     _change_status(
         delivery, Delivery.Status.RETURNED, now=now, actor=rider.user, location=location,
         metadata={"handover_confirmed": True}, returned_at=now,

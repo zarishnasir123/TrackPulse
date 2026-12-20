@@ -3,7 +3,7 @@
   "info": {
     "title": "TrackPulse API",
     "version": "0.11.0",
-    "description": "TrackPulse uses 15-minute JWT access tokens and a rotating HttpOnly refresh cookie. A login starts a refresh session with a fixed seven-day lifetime.\n\n**Try it out**\n\n1. Register a customer using a new username and email address.\n\n2. Log in with that email and password. Swagger keeps the access token in the current page and sends it on protected requests.\n\n3. Run **Get the current user**. Run **Refresh access** when you need a new access token. Wait for one refresh to finish before sending another. Every successful refresh replaces the cookie. Reuse of a consumed refresh token revokes that session.\n\n4. Test **List sessions**, **Log out**, or **Log out everywhere** to observe how revoking a session affects access.\n\n**Using another client**\n\nKeep cookies between requests. Call GET /api/auth/csrf/ and send the masked token as **X-CSRFToken** with its corresponding cookie on unsafe requests. Send **Authorization: Bearer <access_token>** on protected operations. Send the refresh cookie to **Refresh access**. Swagger obtains the CSRF token and sends the cookies automatically.\n\n**Orders, riders, and dispatch**\n\nUse a customer account to place or track its own orders. Sign in with a rider account to update a profile, availability, or location. Sign in as a dispatcher or admin to read the monitoring lists. Swagger applies the current access token and obtains a CSRF token on supported write operations.\n\n**Candidate ranking and route preview**\n\nUse a dispatcher account to rank nearby riders or preview a driving route. Requests use a prepared local road graph. Estimated travel times come from road lengths and estimated speeds. Road data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database License.\n\n**Gujranwala demo**\n\nCreate an order as a customer and note its delivery.id. As a rider, go online and execute Submit my location using the supplied coordinates. As a dispatcher, run Rank rider candidates for pickup with the delivery ID. Preview a driving route uses the same rider position and pickup. Submit a fresh rider location if the current reading is stale. If you use a road graph for another city, choose coordinates inside its service area.\n\n**Automatic dispatch**\n\nFor the local assignment demo, set TRACKPULSE_ENABLE_DISPATCH_OFFERS=True in backend/.env. Run the Django application and the two workers in separate terminals from backend/:\n\n- python manage.py runserver\n- python manage.py run_dispatch_worker\n- python manage.py run_offer_expiry_worker\n\nUse a customer account to create an order and an online rider account with a fresh GPS sample to retrieve and respond to the offer. The dispatch worker searches and reserves a rider, then releases its job claim while the offer is pending. Acceptance assigns the delivery; rejection or expiry frees the reservation and can trigger another search before the dispatch deadline. Customers can see their assigned rider’s profile ID on their order. Dispatchers can inspect the current rider, the latest offer, search attempts, and escalated jobs, and can restart an escalated search with an audit reason.\n\n**Verified delivery handover**\n\nFor the Gujranwala order example, use the pickup and drop-off samples in Submit my location. Send a fresh fix before each arrival action and before completing the delivery. The default geofence radius is 100 metres and the default location limits are 30 seconds of age and 50 metres of reported accuracy. After the rider confirms drop-off arrival, generate the handover code as the order owner. Use the assigned rider account to submit that code to Complete delivery.\n\n**Delivery exceptions**\n\nAn order owner can cancel a delivery before pickup. An assigned rider can report an exception while executing the delivery. A dispatcher can review the exception and select an available resolution. Before pickup a redispatch can offer the same delivery to a different rider. With a parcel on board, the rider keeps capacity occupied through exception review and return. To confirm a return, submit a fresh pickup GPS reading and explicitly confirm that the parcel was handed over."
+    "description": "TrackPulse uses 15-minute JWT access tokens and a rotating HttpOnly refresh cookie. A login starts a refresh session with a fixed seven-day lifetime.\n\n**Try it out**\n\n1. Register a customer using a new username and email address.\n\n2. Log in with that email and password. Swagger keeps the access token in the current page and sends it on protected requests.\n\n3. Run **Get the current user**. Run **Refresh access** when you need a new access token. Wait for one refresh to finish before sending another. Every successful refresh replaces the cookie. Reuse of a consumed refresh token revokes that session.\n\n4. Test **List sessions**, **Log out**, or **Log out everywhere** to observe how revoking a session affects access.\n\n**Using another client**\n\nKeep cookies between requests. Call GET /api/auth/csrf/ and send the masked token as **X-CSRFToken** with its corresponding cookie on unsafe requests. Send **Authorization: Bearer <access_token>** on protected operations. Send the refresh cookie to **Refresh access**. Swagger obtains the CSRF token and sends the cookies automatically.\n\n**Orders, riders, and dispatch**\n\nUse a customer account to place or track its own orders. Sign in with a rider account to update a profile, availability, or location. Sign in as a dispatcher or admin to read the monitoring lists. Swagger applies the current access token and obtains a CSRF token on supported write operations.\n\n**Candidate ranking and route preview**\n\nUse a dispatcher account to rank nearby riders or preview a driving route. Requests use a prepared local road graph. Estimated travel times come from road lengths and estimated speeds. Road data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database License.\n\n**Gujranwala demo**\n\nCreate an order as a customer and note its delivery.id. As a rider, go online and execute Submit my location using the supplied coordinates. As a dispatcher, run Rank rider candidates for pickup with the delivery ID. Preview a driving route uses the same rider position and pickup. Submit a fresh rider location if the current reading is stale. If you use a road graph for another city, choose coordinates inside its service area.\n\n**Automatic dispatch**\n\nFor the local assignment demo, set TRACKPULSE_ENABLE_DISPATCH_OFFERS=True in backend/.env. Start Kafka and Redis, then run the Django application and the three workers in separate terminals from backend/:\n\n- python manage.py runserver\n- python manage.py run_dispatch_worker\n- python manage.py run_offer_expiry_worker\n- python manage.py run_event_consumer --group trackpulse-tracking-v1\n\nUse a customer account to create an order and an online rider account with a fresh GPS sample to retrieve and respond to the offer. The dispatch worker searches and reserves a rider, then releases its job claim while the offer is pending. Acceptance assigns the delivery; rejection or expiry frees the reservation and can trigger another search before the dispatch deadline. Customers can see their assigned rider’s profile ID on their order. Dispatchers can inspect the current rider, the latest offer, search attempts, and escalated jobs, and can restart an escalated search with an audit reason.\n\n**Verified delivery handover**\n\nFor the Gujranwala order example, each arrival action and Complete delivery offer a sample that sends the GPS reading along with the action. Riders also keep their position up to date with Submit my location, which dispatch uses to find the nearest rider. The default geofence radius is 100 metres and the default location limits are 30 seconds of age and 50 metres of reported accuracy. After the rider confirms drop-off arrival, generate the handover code as the order owner. Use the assigned rider account to submit that code to Complete delivery.\n\n**Delivery exceptions**\n\nAn order owner can cancel a delivery before pickup. An assigned rider can report an exception while executing the delivery. A dispatcher can review the exception and select an available resolution. Before pickup a redispatch can offer the same delivery to a different rider. With a parcel on board, the rider keeps capacity occupied through exception review and return. To confirm a return, send a fresh pickup GPS reading and explicitly confirm that the parcel was handed over."
   },
   "servers": [
     {
@@ -1045,7 +1045,7 @@
         ],
         "operationId": "submitRiderLocation",
         "summary": "Submit my location",
-        "description": "Stores a GPS reading and updates the latest position. Send a new timestamp with an explicit timezone and include positive reported accuracy in metres when available. Delivery verification requires accuracy. This endpoint rejects readings older than five minutes or no newer than the previous sample with 409. Readings over 30 seconds in the future or invalid coordinates, accuracy or timestamps return 400. Swagger replaces the unchanged demo timestamp with current UTC on each execution. Other clients send the actual GPS timestamp.",
+        "description": "Hands a GPS reading to live tracking. The answer is 202 as soon as Kafka has stored the reading, and the rider's latest position follows a moment later. Send the GPS timestamp with an explicit timezone and include positive reported accuracy in metres when available. Delivery verification requires accuracy. A repeated or outdated reading is accepted but never replaces a newer position, so after a 503 the same reading can simply be sent again. Readings older than five minutes return 409. Readings over 30 seconds in the future or invalid coordinates, accuracy or timestamps return 400. Swagger replaces the unchanged demo timestamp with current UTC on each execution. Other clients send the actual GPS timestamp.",
         "security": [
           {
             "bearerAuth": [],
@@ -1074,8 +1074,8 @@
           }
         },
         "responses": {
-          "201": {
-            "description": "The accepted GPS reading.",
+          "202": {
+            "description": "The GPS reading is accepted for live tracking.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1101,6 +1101,9 @@
           },
           "415": {
             "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "503": {
+            "$ref": "#/components/responses/LocationNotAccepted"
           }
         }
       }
@@ -1601,7 +1604,7 @@
         ],
         "operationId": "arriveAtRiderDeliveryPickup",
         "summary": "Confirm arrival at pickup",
-        "description": "Advances EN_ROUTE_TO_PICKUP to ARRIVED_AT_PICKUP after validating the assigned rider's latest stored GPS fix against the pickup. By default the saved GPS fix must be at most 30 seconds old, report accuracy of 50 metres or better, and be within 100 metres of the pickup.",
+        "description": "Advances EN_ROUTE_TO_PICKUP to ARRIVED_AT_PICKUP after checking the GPS reading in the request against the pickup. Without a reading in the request, the latest position known to live tracking is used. By default the reading must be at most 30 seconds old, report accuracy of 50 metres or better, and be within 100 metres of the pickup.",
         "security": [
           {
             "bearerAuth": [],
@@ -1618,9 +1621,17 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RiderDeliveryActionRequest"
+                "$ref": "#/components/schemas/RiderArrivalRequest"
               },
-              "example": {}
+              "examples": {
+                "withLocation": {
+                  "$ref": "#/components/examples/GujranwalaPickupLocation"
+                },
+                "latestPosition": {
+                  "summary": "Use my latest known position",
+                  "value": {}
+                }
+              }
             }
           }
         },
@@ -1796,7 +1807,7 @@
         ],
         "operationId": "arriveAtRiderDeliveryDropoff",
         "summary": "Confirm arrival at drop-off",
-        "description": "Advances IN_TRANSIT to ARRIVED_AT_DROPOFF after validating the assigned rider's latest stored GPS fix against the drop-off. By default the saved GPS fix must be at most 30 seconds old, report accuracy of 50 metres or better, and be within 100 metres of the drop-off.",
+        "description": "Advances IN_TRANSIT to ARRIVED_AT_DROPOFF after checking the GPS reading in the request against the drop-off. Without a reading in the request, the latest position known to live tracking is used. By default the reading must be at most 30 seconds old, report accuracy of 50 metres or better, and be within 100 metres of the drop-off.",
         "security": [
           {
             "bearerAuth": [],
@@ -1813,9 +1824,17 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RiderDeliveryActionRequest"
+                "$ref": "#/components/schemas/RiderArrivalRequest"
               },
-              "example": {}
+              "examples": {
+                "withLocation": {
+                  "$ref": "#/components/examples/GujranwalaDropoffLocation"
+                },
+                "latestPosition": {
+                  "summary": "Use my latest known position",
+                  "value": {}
+                }
+              }
             }
           }
         },
@@ -1861,7 +1880,7 @@
         ],
         "operationId": "completeRiderDelivery",
         "summary": "Complete delivery",
-        "description": "Completes an ARRIVED_AT_DROPOFF delivery after validating the assigned rider's current drop-off GPS and the customer's unexpired verification code. By default the saved GPS fix must be at most 30 seconds old, report accuracy of 50 metres or better, and be within 100 metres of the destination for this action. Invalid codes consume an attempt. Successful verification consumes the code and releases the rider's delivery capacity.",
+        "description": "Completes an ARRIVED_AT_DROPOFF delivery after checking the GPS reading in the request against the drop-off and the customer's unexpired verification code. Without a reading in the request, the latest position known to live tracking is used. By default the reading must be at most 30 seconds old, report accuracy of 50 metres or better, and be within 100 metres of the drop-off. Invalid codes consume an attempt. Successful verification consumes the code and releases the rider's delivery capacity.",
         "security": [
           {
             "bearerAuth": [],
@@ -1880,8 +1899,23 @@
               "schema": {
                 "$ref": "#/components/schemas/RiderDeliveryCompletionRequest"
               },
-              "example": {
-                "otp": "012345"
+              "examples": {
+                "withLocation": {
+                  "summary": "Complete at the demo drop-off",
+                  "value": {
+                    "otp": "012345",
+                    "latitude": "32.187700",
+                    "longitude": "74.194500",
+                    "recorded_at": "2000-01-01T00:00:00Z",
+                    "accuracy_meters": 15
+                  }
+                },
+                "latestPosition": {
+                  "summary": "Use my latest known position",
+                  "value": {
+                    "otp": "012345"
+                  }
+                }
               }
             }
           }
@@ -2067,7 +2101,7 @@
         ],
         "operationId": "confirmRiderDeliveryReturn",
         "summary": "Confirm parcel return",
-        "description": "The assigned rider confirms the parcel was handed over at the pickup and supplies a fresh, accurate pickup GPS reading through Submit my location. Success records RETURNED and frees rider capacity.",
+        "description": "The assigned rider confirms that the parcel was handed over at the pickup, and the GPS reading in the request proves it. Without a reading in the request, the latest position known to live tracking is used. By default the reading must be at most 30 seconds old, report accuracy of 50 metres or better, and be within 100 metres of the pickup. Success records RETURNED and frees rider capacity.",
         "security": [
           {
             "bearerAuth": [],
@@ -2086,8 +2120,23 @@
               "schema": {
                 "$ref": "#/components/schemas/DeliveryReturnConfirmationRequest"
               },
-              "example": {
-                "handover_confirmed": true
+              "examples": {
+                "withLocation": {
+                  "summary": "Return the parcel at the demo pickup",
+                  "value": {
+                    "handover_confirmed": true,
+                    "latitude": "32.191000",
+                    "longitude": "74.198000",
+                    "recorded_at": "2000-01-01T00:00:00Z",
+                    "accuracy_meters": 15
+                  }
+                },
+                "latestPosition": {
+                  "summary": "Use my latest known position",
+                  "value": {
+                    "handover_confirmed": true
+                  }
+                }
               }
             }
           }
@@ -3433,6 +3482,19 @@
           }
         }
       },
+      "GpsTimestampInput": {
+        "type": "string",
+        "format": "date-time",
+        "description": "ISO 8601 GPS timestamp with an explicit timezone.",
+        "maxLength": 50
+      },
+      "GpsAccuracyInput": {
+        "type": "number",
+        "format": "double",
+        "minimum": 0,
+        "exclusiveMinimum": true,
+        "description": "Positive finite accuracy in metres reported by the location provider."
+      },
       "SubmitLocationRequest": {
         "type": "object",
         "required": [
@@ -3448,17 +3510,10 @@
             "$ref": "#/components/schemas/LongitudeInput"
           },
           "recorded_at": {
-            "type": "string",
-            "format": "date-time",
-            "description": "ISO 8601 GPS timestamp with an explicit timezone.",
-            "maxLength": 50
+            "$ref": "#/components/schemas/GpsTimestampInput"
           },
           "accuracy_meters": {
-            "type": "number",
-            "format": "double",
-            "minimum": 0,
-            "exclusiveMinimum": true,
-            "description": "Positive finite accuracy in metres reported by the location provider."
+            "$ref": "#/components/schemas/GpsAccuracyInput"
           }
         },
         "additionalProperties": false
@@ -4706,6 +4761,25 @@
         "type": "object",
         "additionalProperties": false
       },
+      "RiderArrivalRequest": {
+        "type": "object",
+        "description": "The GPS reading is optional. Send latitude, longitude and recorded_at together, or leave all of them out.",
+        "properties": {
+          "latitude": {
+            "$ref": "#/components/schemas/LatitudeInput"
+          },
+          "longitude": {
+            "$ref": "#/components/schemas/LongitudeInput"
+          },
+          "recorded_at": {
+            "$ref": "#/components/schemas/GpsTimestampInput"
+          },
+          "accuracy_meters": {
+            "$ref": "#/components/schemas/GpsAccuracyInput"
+          }
+        },
+        "additionalProperties": false
+      },
       "RiderDeliveryCompletionRequest": {
         "type": "object",
         "required": [
@@ -4718,9 +4792,22 @@
             "minLength": 6,
             "maxLength": 6,
             "description": "Six-digit code from the customer, including any leading zeros."
+          },
+          "latitude": {
+            "$ref": "#/components/schemas/LatitudeInput"
+          },
+          "longitude": {
+            "$ref": "#/components/schemas/LongitudeInput"
+          },
+          "recorded_at": {
+            "$ref": "#/components/schemas/GpsTimestampInput"
+          },
+          "accuracy_meters": {
+            "$ref": "#/components/schemas/GpsAccuracyInput"
           }
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "The GPS reading is optional. Send latitude, longitude and recorded_at together, or leave all of them out."
       },
       "CustomerDeliveryVerificationResponse": {
         "type": "object",
@@ -4943,9 +5030,22 @@
             "enum": [
               true
             ]
+          },
+          "latitude": {
+            "$ref": "#/components/schemas/LatitudeInput"
+          },
+          "longitude": {
+            "$ref": "#/components/schemas/LongitudeInput"
+          },
+          "recorded_at": {
+            "$ref": "#/components/schemas/GpsTimestampInput"
+          },
+          "accuracy_meters": {
+            "$ref": "#/components/schemas/GpsAccuracyInput"
           }
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "The GPS reading is optional. Send latitude, longitude and recorded_at together, or leave all of them out."
       },
       "DeliveryCancellationResponse": {
         "type": "object",
@@ -5176,7 +5276,17 @@
         }
       },
       "StaleRiderLocation": {
-        "description": "The location is over five minutes old or its timestamp is no newer than the latest accepted sample. The error code is stale_location.",
+        "description": "The location is over five minutes old. The error code is stale_location.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "LocationNotAccepted": {
+        "description": "Kafka did not confirm the reading in time (location_not_accepted). Send the same reading again.",
         "content": {
           "application/json": {
             "schema": {

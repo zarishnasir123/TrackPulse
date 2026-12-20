@@ -5,6 +5,7 @@ from django.conf import settings
 from django.db import InterfaceError, OperationalError, close_old_connections
 from django.utils import timezone
 
+from .errors import DependencyUnavailable
 from .failures import can_retry, find_failure, mark_recovered, record_failure, send_to_dead_letters
 from .idempotency import Outcome, process_once
 from .models import ConsumerFailure
@@ -13,7 +14,7 @@ from .schemas import EventValidationError, parse_event
 
 logger = logging.getLogger(__name__)
 
-# How long to wait when PostgreSQL or the dead letter topic is unavailable.
+# How long to wait when PostgreSQL, Redis or the dead letter topic is unavailable.
 OUTAGE_RETRY_SECONDS = 5
 
 
@@ -88,14 +89,15 @@ class EventConsumer:
             return self._handle_or_stop(position, event, error)
 
         while not self._stop.requested:
-            close_old_connections()
             try:
                 outcome, wait = self._attempt(message, position, event, error)
-            except (OperationalError, InterfaceError) as exc:
-                # Without the database the attempt cannot be recorded either, so it does not count.
-                logger.warning("consumer_database_unavailable", extra={
+            except (DependencyUnavailable, OperationalError, InterfaceError) as exc:
+                # The event is fine, so an outage does not count as an attempt. It only has to wait.
+                logger.warning("consumer_dependency_unavailable", extra={
                     "consumer_group": self.group.group_id, "error": type(exc).__name__, **position,
                 })
+                # A broken database connection does not heal, so the next attempt needs a new one.
+                close_old_connections()
                 outcome, wait = None, OUTAGE_RETRY_SECONDS
             if outcome is not None:
                 return outcome
@@ -119,6 +121,8 @@ class EventConsumer:
                 if error is not None:
                     raise error
                 outcome = process_once(self.group, event, **position)
+            except DependencyUnavailable:
+                raise
             except Exception as exc:
                 failure = record_failure(
                     self.group, position, event=event, key=message.key(), value=message.value(), error=exc,

@@ -2,12 +2,14 @@ from enum import StrEnum
 
 from django.db import transaction
 
+from .event_types import TELEMETRY_EVENTS
 from .models import ProcessedEvent
 
 
 class Outcome(StrEnum):
     HANDLED = "event_handled"
     DUPLICATE = "event_duplicate"
+    STALE = "event_stale"
     SKIPPED = "event_skipped"
     DEAD_LETTERED = "event_dead_lettered"
 
@@ -25,6 +27,9 @@ def process_once(group, event, *, topic, partition, offset):
     handler = group.handlers.get(event.event_type)
     if handler is None:
         return Outcome.SKIPPED
+    if event.event_type in TELEMETRY_EVENTS:
+        # One row per GPS reading would be too much. The handler compares readings and tells the outcome.
+        return handler(event)
 
     with transaction.atomic():
         _, is_new = ProcessedEvent.objects.get_or_create(

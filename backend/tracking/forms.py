@@ -38,6 +38,21 @@ class RiderLocationForm(forms.Form):
         )
 
 
+class LocationEvidenceForm(RiderLocationForm):
+    """For actions that depend on where the rider is. The GPS reading may be left out, but not sent in part."""
+
+    def __init__(self, data, *args, **kwargs):
+        super().__init__(data, *args, **kwargs)
+        if not data.keys() & RiderLocationForm.base_fields.keys():
+            for name in RiderLocationForm.base_fields:
+                del self.fields[name]
+
+    def clean(self):
+        cleaned = super().clean()
+        reading = {name: cleaned.pop(name) for name in RiderLocationForm.base_fields if name in cleaned}
+        return {**cleaned, "reading": reading or None}
+
+
 class AcceptDeliveryOfferForm(forms.Form):
     """Acceptance takes the offer ID from the URL."""
 

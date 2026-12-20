@@ -38,8 +38,9 @@ class EventProducer:
 
         # produce() only puts the message in a local queue. poll() runs the callback once the
         # outcome is known, and message.timeout.ms guarantees that there always is an outcome.
+        # The steps are short, because another thread's poll() may already have run our callback.
         while not reports:
-            self._producer.poll(0.2)
+            self._producer.poll(0.01)
 
         error, message = reports[0]
         if error is not None:

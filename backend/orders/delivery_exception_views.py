@@ -10,6 +10,7 @@ from django.views.decorators.http import require_safe
 from accounts.models import User
 from accounts.permissions import require_roles
 from core.api import api_methods, error_response, form_data, paginate, validate_form
+from tracking.forms import LocationEvidenceForm
 from tracking.geofence import ArrivalLocationError
 from tracking.selectors import serialize_rider_delivery
 
@@ -58,7 +59,7 @@ class HandoverConfirmationField(forms.Field):
         return value
 
 
-class ConfirmReturnForm(forms.Form):
+class ConfirmReturnForm(LocationEvidenceForm):
     handover_confirmed = HandoverConfirmationField()
 
 

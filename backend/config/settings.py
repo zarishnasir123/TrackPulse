@@ -255,6 +255,7 @@ LOGGING = {
     "loggers": {
         "dispatch": {"handlers": ["dispatch_console"], "level": "INFO", "propagate": False},
         "events": {"handlers": ["dispatch_console"], "level": "INFO", "propagate": False},
+        "tracking": {"handlers": ["dispatch_console"], "level": "INFO", "propagate": False},
         "orders.delivery_exceptions": {"handlers": ["dispatch_console"], "level": "INFO", "propagate": False},
     },
 }
@@ -331,3 +332,22 @@ except ValueError as exc:
     raise ImproperlyConfigured("KAFKA_CONSUMER_RETRY_SECONDS must be a list of whole numbers.") from exc
 if min(KAFKA_CONSUMER_RETRY_SECONDS) <= 0 or sum(KAFKA_CONSUMER_RETRY_SECONDS) > 120:
     raise ImproperlyConfigured("KAFKA_CONSUMER_RETRY_SECONDS must be positive and add up to at most 120 seconds.")
+
+# GPS readings go straight to Kafka. A phone that gets no answer in time simply sends the reading again.
+# Redis holds the newest position of every rider, PostgreSQL only one sample per interval.
+REDIS_URL = os.getenv("REDIS_URL", "redis://127.0.0.1:6379/0")
+try:
+    KAFKA_TELEMETRY_TIMEOUT_SECONDS = int(os.getenv("KAFKA_TELEMETRY_TIMEOUT_SECONDS", "3"))
+    REDIS_TIMEOUT_SECONDS = float(os.getenv("REDIS_TIMEOUT_SECONDS", "0.5"))
+    TRACKPULSE_LOCATION_HISTORY_SECONDS = int(os.getenv("TRACKPULSE_LOCATION_HISTORY_SECONDS", "30"))
+except ValueError as exc:
+    raise ImproperlyConfigured("Live location settings must be numbers.") from exc
+if (
+    KAFKA_TELEMETRY_TIMEOUT_SECONDS <= 0
+    or not isfinite(REDIS_TIMEOUT_SECONDS)
+    or REDIS_TIMEOUT_SECONDS <= 0
+    or TRACKPULSE_LOCATION_HISTORY_SECONDS < 0
+):
+    raise ImproperlyConfigured("Live location settings are out of range.")
+
+TEST_RUNNER = "core.test_runner.TrackPulseTestRunner"

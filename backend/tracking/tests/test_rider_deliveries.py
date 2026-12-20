@@ -1,4 +1,5 @@
-﻿from concurrent.futures import ThreadPoolExecutor
+﻿import json
+from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 from unittest import skipUnless
 from uuid import UUID
@@ -14,7 +15,7 @@ from orders.models import Delivery, DeliveryStatusHistory
 from orders.services import create_order
 from orders.tests.test_delivery_transitions import create_assigned_delivery
 from orders.tests.test_orders import ORDER_DATA
-from tracking.services import record_rider_location
+from tracking.services import report_rider_location
 
 
 DELIVERY_FIELDS = {
@@ -234,7 +235,7 @@ class RiderDeliveryAPITests(TestCase):
         self.assertEqual(started["available_actions"], ["arrive-pickup", "report-exception"])
         self.assert_error_status(self.action("arrive-pickup"), 409, "gps_location_missing")
 
-        record_rider_location(
+        report_rider_location(
             self.actor, latitude=ORDER_DATA["pickup_latitude"], longitude=ORDER_DATA["pickup_longitude"],
             recorded_at=timezone.now(), accuracy_meters=10,
         )
@@ -249,7 +250,7 @@ class RiderDeliveryAPITests(TestCase):
         self.assertIsNotNone(pickup["picked_up_at"])
         self.assert_action_status("start-transit", Delivery.Status.IN_TRANSIT)
         self.assert_error_status(self.action("arrive-dropoff"), 409, "outside_dropoff_geofence")
-        record_rider_location(
+        report_rider_location(
             self.actor, latitude=ORDER_DATA["dropoff_latitude"], longitude=ORDER_DATA["dropoff_longitude"],
             recorded_at=timezone.now(), accuracy_meters=10,
         )
@@ -264,6 +265,24 @@ class RiderDeliveryAPITests(TestCase):
         history = self.delivery.status_history.get(new_status=Delivery.Status.ARRIVED_AT_DROPOFF)
         self.assertEqual(history.metadata["accuracy_meters"], 10)
         self.assertAlmostEqual(history.metadata["distance_meters"], 0.0)
+
+    def test_reading_sent_with_an_action_must_be_complete_and_only_where_it_is_needed(self):
+        reading = {
+            "latitude": ORDER_DATA["pickup_latitude"], "longitude": ORDER_DATA["pickup_longitude"],
+            "recorded_at": timezone.now().isoformat(), "accuracy_meters": 10,
+        }
+        self.assert_error_status(self.action("start-pickup", body=json.dumps(reading)), 400, "validation_error")
+        self.assert_action_status("start-pickup", Delivery.Status.EN_ROUTE_TO_PICKUP)
+        for body, fields in (
+            ({"accuracy_meters": 10}, {"latitude", "longitude", "recorded_at"}),
+            ({**reading, "recorded_at": "yesterday"}, {"recorded_at"}),
+            ({**reading, "rider_id": self.rider.pk}, {"rider_id"}),
+        ):
+            with self.subTest(fields=fields):
+                response = self.action("arrive-pickup", body=json.dumps(body))
+                self.assert_error_status(response, 400, "validation_error")
+                self.assertEqual(set(response.json()["error"]["fields"]), fields)
+        self.assertEqual(self.action("arrive-pickup", body=json.dumps(reading)).status_code, 200)
 
 
 @skipUnless(connection.vendor == "postgresql", "HTTP concurrency uses separate PostgreSQL connections.")

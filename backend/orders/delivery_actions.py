@@ -39,17 +39,19 @@ def available_delivery_actions(status):
 
 
 @sensitive_variables("otp")
-def execute_delivery_action(delivery_id, action, *, actor, otp=None):
+def execute_delivery_action(delivery_id, action, *, actor, otp=None, reading=None):
     if action == "complete":
-        return complete_delivery(delivery_id, otp, actor=actor), None
+        return complete_delivery(delivery_id, otp, actor=actor, reading=reading), None
     status = DELIVERY_ACTION_TARGETS[action]
     if action in _ARRIVAL_TARGETS:
-        return _confirm_arrival(delivery_id, status, target=_ARRIVAL_TARGETS[action], actor=actor)
+        return _confirm_arrival(
+            delivery_id, status, target=_ARRIVAL_TARGETS[action], actor=actor, reading=reading,
+        )
     return transition_delivery(delivery_id, status, actor=actor), None
 
 
 @transaction.atomic
-def _confirm_arrival(delivery_id, status, *, target, actor):
+def _confirm_arrival(delivery_id, status, *, target, actor, reading):
     delivery, rider = lock_rider_delivery(delivery_id, actor)
     replay = repeated_execution_event(delivery, rider, status)
     if replay:
@@ -57,7 +59,7 @@ def _confirm_arrival(delivery_id, status, *, target, actor):
     validate_transition(delivery.status, status)
 
     now = timezone.now()
-    location = validate_arrival(rider, delivery, target=target, now=now)
+    location = validate_arrival(rider, delivery, target=target, now=now, reading=reading)
     write_execution_transition(
         delivery, rider, status, now=now, latitude=location.latitude,
         longitude=location.longitude, metadata=location.metadata,

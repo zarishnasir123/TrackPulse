@@ -7,7 +7,7 @@ from core.api import api_methods, error_response, form_data, paginate, validate_
 from orders.models import Delivery
 from orders.selectors import orders_with_delivery, serialize_order
 from tracking.routing import GraphUnavailable, OutsideServiceArea, RouteNotFound, RoutingService
-from tracking.selectors import riders_with_latest_location, serialize_rider
+from tracking.selectors import active_riders, serialize_riders
 
 from .models import DispatchJob
 from .rider_search import RiderRankingService
@@ -59,14 +59,14 @@ def riders(request):
     if error is not None:
         return error
 
-    queryset = riders_with_latest_location()
+    queryset = active_riders()
     if filters["is_online"] is not None:
         queryset = queryset.filter(is_online=filters["is_online"])
     if filters["availability_status"]:
         queryset = queryset.filter(availability_status=filters["availability_status"])
     if filters["vehicle_type"]:
         queryset = queryset.filter(vehicle_type=filters["vehicle_type"])
-    return paginate(request, queryset, serialize_rider)
+    return paginate(request, queryset, serialize_riders, whole_page=True)
 
 
 class RoutePreviewForm(forms.Form):

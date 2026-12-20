@@ -14,6 +14,11 @@ class EventType(models.TextChoices):
     RIDER_LOCATION_UPDATED = "rider.location.updated", "Rider location updated"
 
 
+# Readings that arrive every few seconds and are soon replaced by the next one. They skip the outbox
+# and get no ProcessedEvent row, so their handlers must cope with repeated and late events themselves.
+TELEMETRY_EVENTS = frozenset({EventType.RIDER_LOCATION_UPDATED})
+
+
 class AggregateType(models.TextChoices):
     """The business entity an event is about. Its ID becomes the Kafka message key."""
 

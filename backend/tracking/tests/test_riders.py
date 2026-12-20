@@ -1,5 +1,6 @@
+import json
 from datetime import timedelta
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from django.db import IntegrityError, transaction
 from django.test import Client, TestCase, override_settings
@@ -7,9 +8,11 @@ from django.utils import timezone
 
 from accounts.models import RiderProfile, User
 from accounts.services import start_session
-
+from events.models import OutboxEvent
+from events.producer import PublishError
 from tracking.models import LatestRiderLocation, RiderLocation
-from tracking.services import record_rider_location
+from tracking.positions import RiderPosition
+from tracking.services import persist_position
 
 
 PROFILE = "/api/riders/me/"
@@ -19,7 +22,9 @@ LOCATION = f"{PROFILE}location/"
 PASSWORD = "Quiet-comet-782!development"
 
 
-@override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"])
+@override_settings(
+    PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"], TRACKPULSE_LOCATION_HISTORY_SECONDS=30,
+)
 class RiderAPITests(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -130,7 +135,7 @@ class RiderAPITests(TestCase):
         self.assertFalse(profile.is_online)
         self.assertIsNotNone(profile.last_seen_at)
 
-    def test_location_appends_history_and_replaces_latest_for_own_rider(self):
+    def test_latest_location_follows_every_reading_while_history_keeps_samples(self):
         first_time = timezone.now() - timedelta(seconds=10)
         second_time = first_time + timedelta(seconds=1)
 
@@ -138,38 +143,46 @@ class RiderAPITests(TestCase):
         second = self.location(second_time, latitude="31.521234", longitude=74.359)
         profile_response = self.request("get", PROFILE)
 
-        self.assertEqual(first.status_code, 201)
-        self.assertEqual(second.status_code, 201)
+        self.assertEqual(first.status_code, 202)
+        self.assertEqual(second.status_code, 202)
         latest = second.json()["location"]
         self.assertEqual(latest["latitude"], "31.521234")
         self.assertEqual(latest["longitude"], "74.359000")
         self.assertEqual(profile_response.json()["rider"]["latest_location"], latest)
         self.assertFalse(profile_response.json()["rider"]["is_online"])
-        rider = RiderProfile.objects.get(user=self.user)
-        self.assertEqual(RiderLocation.objects.filter(rider=rider).count(), 2)
-        self.assertEqual(LatestRiderLocation.objects.get(rider=rider).recorded_at, second_time)
-        self.assertFalse(RiderLocation.objects.filter(rider__user=self.other).exists())
+        # The second reading came within 30 seconds, so PostgreSQL keeps only the first one.
+        sample = RiderLocation.objects.get()
+        self.assertEqual((sample.rider.user, sample.recorded_at), (self.user, first_time))
+        self.assertEqual(LatestRiderLocation.objects.get().recorded_at, first_time)
+        self.assertFalse(OutboxEvent.objects.exists())
 
-    def test_older_equal_and_backdated_locations_are_rejected_without_writes(self):
-        now = timezone.now()
-        accepted_time = now - timedelta(seconds=10)
-        self.assertEqual(self.location(accepted_time).status_code, 201)
-        rider = RiderProfile.objects.get(user=self.user)
-        last_seen_at = rider.last_seen_at
+    def test_repeated_and_older_locations_are_accepted_but_change_nothing(self):
+        accepted_time = timezone.now() - timedelta(seconds=10)
+        before = self.location(accepted_time).json()["location"]
+        last_seen_at = RiderProfile.objects.get(user=self.user).last_seen_at
 
-        for timestamp in (
-            accepted_time,
-            accepted_time - timedelta(seconds=1),
-            now - timedelta(minutes=6),
-        ):
+        for timestamp in (accepted_time, accepted_time - timedelta(seconds=1)):
             with self.subTest(timestamp=timestamp):
-                response = self.location(timestamp, latitude="33.000000")
-                self.assertEqual(response.status_code, 409)
-                self.assertEqual(response.json()["error"]["code"], "stale_location")
-        self.assertEqual(RiderLocation.objects.filter(rider=rider).count(), 1)
-        self.assertEqual(LatestRiderLocation.objects.get(rider=rider).recorded_at, accepted_time)
-        rider.refresh_from_db()
-        self.assertEqual(rider.last_seen_at, last_seen_at)
+                self.assertEqual(self.location(timestamp, latitude="33.000000").status_code, 202)
+                rider = self.request("get", PROFILE).json()["rider"]
+                self.assertEqual(rider["latest_location"], before)
+        self.assertEqual(RiderLocation.objects.get().recorded_at, accepted_time)
+        self.assertEqual(RiderProfile.objects.get(user=self.user).last_seen_at, last_seen_at)
+
+    def test_kafka_outage_is_reported_and_the_same_reading_can_be_sent_again(self):
+        producer = Mock(**{"publish.side_effect": [PublishError("Local: Message timed out"), None]})
+        now = timezone.now()
+        with patch("events.telemetry._shared_producer", return_value=producer):
+            with self.assertLogs("events", "WARNING") as logs:
+                refused = self.location(now)
+            accepted = self.location(now)
+
+        self.assertEqual((refused.status_code, refused.json()["error"]["code"]), (503, "location_not_accepted"))
+        self.assertEqual(logs.records[0].getMessage(), "telemetry_publish_failed")
+        self.assertEqual(accepted.status_code, 202)
+        first, second = [json.loads(call.kwargs["value"]) for call in producer.publish.call_args_list]
+        self.assertEqual((first["event_id"], first["occurred_at"]), (second["event_id"], second["occurred_at"]))
+        self.assertFalse(RiderLocation.objects.exists() or OutboxEvent.objects.exists())
 
     def test_rejects_a_backdated_first_location(self):
         response = self.location(timezone.now() - timedelta(minutes=6))
@@ -206,11 +219,10 @@ class RiderAPITests(TestCase):
 
     def test_location_history_is_rolled_back_when_latest_write_fails(self):
         rider = RiderProfile.objects.create(user=self.user)
-        with patch("tracking.services.LatestRiderLocation.objects.update_or_create", side_effect=RuntimeError):
+        now = timezone.now()
+        with patch("tracking.services.LatestRiderLocation.objects.get_or_create", side_effect=RuntimeError):
             with self.assertRaises(RuntimeError):
-                record_rider_location(
-                    self.user, latitude=31, longitude=74, recorded_at=timezone.now()
-                )
+                persist_position(RiderPosition(rider.pk, 31.0, 74.0, recorded_at=now, received_at=now))
 
         self.assertFalse(RiderLocation.objects.filter(rider=rider).exists())
         self.assertFalse(LatestRiderLocation.objects.filter(rider=rider).exists())

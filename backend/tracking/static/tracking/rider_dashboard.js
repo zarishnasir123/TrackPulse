@@ -625,30 +625,16 @@
         setDeliveryFeedback("Updating delivery");
 
         try {
+            let position;
             if (locationActions.has(action)) {
                 setDeliveryFeedback("Checking your location");
-                const position = await currentLocation();
+                position = await currentLocation();
                 if (document.hidden || pageAway) {
                     setDeliveryFeedback("");
                     return;
                 }
-                const saved = await authenticatedPost(dashboard.dataset.locationUrl, position);
-                if (saved.status === 401) {
-                    deliverySignInRequired();
-                    return;
-                }
-                if (!saved.ok) {
-                    const error = await readActionError(saved);
-                    // A repeated fix cannot replace stored GPS. The action still checks the stored fix.
-                    if (saved.status !== 409 || error?.code !== "stale_location") {
-                        setDeliveryFeedback(actionErrorMessage(error, "Couldn't send your location. Try again."), "error");
-                        return;
-                    }
-                }
-                if (document.hidden || pageAway) {
-                    setDeliveryFeedback("");
-                    return;
-                }
+                // The reading travels with the action, so the server can check it without waiting for live tracking.
+                body = { ...body, ...position };
                 setDeliveryFeedback("Updating delivery");
             }
 
@@ -664,6 +650,10 @@
                     : "We couldn't complete the delivery action.";
                 setDeliveryFeedback(actionErrorMessage(await readActionError(response), fallback), "error");
             } else {
+                if (position) {
+                    // Live tracking gets the reading too, but the delivery must not wait for it or fail with it.
+                    post(dashboard.dataset.locationUrl, { bearer: accessToken, body: position }).catch(() => {});
+                }
                 const { delivery } = await response.json();
                 if (delivery !== null && delivery?.id !== deliveryId) {
                     throw new Error("Unexpected delivery response");

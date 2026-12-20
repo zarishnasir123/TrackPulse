@@ -11,6 +11,7 @@ from django.utils import timezone
 from accounts.models import AuditLog, User
 from events.consumer import EventConsumer
 from events.consumer_groups import CONSUMER_GROUPS, ConsumerGroup
+from events.errors import DependencyUnavailable
 from events.event_types import EventType
 from events.failures import replay_failure
 from events.idempotency import process_once
@@ -145,6 +146,17 @@ class RetryTests(FailureTestCase):
 
 
 class OutageTests(FailureTestCase):
+    def test_redis_outage_is_waited_out_and_never_counts_as_an_attempt(self):
+        event, outage = order_event(), DependencyUnavailable("Redis is not reachable.")
+        stopped = Handler(failures=99, error=outage)
+        self.assertEqual(self.consume(stopped, self.message(event), stop=FakeStop(stop_at_wait=2)), [])
+
+        handler = Handler(failures=5, error=outage)
+        self.assertEqual(self.consume(handler, self.message(event)), [7])
+        self.assertEqual((handler.calls, self.stop.waits, self.effects()), (6, [5] * 5, 1))
+        self.assertEqual(len(self.logged("consumer_dependency_unavailable")), 7)
+        self.assertEqual((ConsumerFailure.objects.count(), self.dead_letters.sent), (0, []))
+
     def test_offset_waits_until_the_dead_letter_is_confirmed(self):
         handler, event = Handler(failures=99), order_event()
         self.dead_letters.broken_keys = {"101"}

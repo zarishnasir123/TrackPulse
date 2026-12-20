@@ -96,12 +96,12 @@ def generate_delivery_verification(delivery_id, *, actor):
 
 
 @sensitive_variables("otp")
-def complete_delivery(delivery_id, otp, *, actor):
+def complete_delivery(delivery_id, otp, *, actor, reading=None):
     if not isinstance(otp, str) or len(otp) != 6 or not (otp.isascii() and otp.isdigit()):
         raise ValueError("Expected a six-digit OTP string.")
 
     with transaction.atomic():
-        result = _verify_locked_delivery(delivery_id, otp, actor)
+        result = _verify_locked_delivery(delivery_id, otp, actor, reading)
     # Incorrect guesses and expiry are persisted before reporting rejection.
     if isinstance(result, VerificationError):
         raise result
@@ -109,7 +109,7 @@ def complete_delivery(delivery_id, otp, *, actor):
 
 
 @sensitive_variables("key", "otp", "candidate", "verification")
-def _verify_locked_delivery(delivery_id, otp, actor):
+def _verify_locked_delivery(delivery_id, otp, actor, reading):
     delivery, rider = lock_rider_delivery(delivery_id, actor)
     if delivery.status == Delivery.Status.DELIVERED:
         raise VerificationError("verification_consumed", "This delivery has already been completed.")
@@ -130,7 +130,7 @@ def _verify_locked_delivery(delivery_id, otp, actor):
         verification.save(update_fields=("status",))
         return VerificationError("verification_expired", "The code has expired. Ask the customer for a new code.")
 
-    location = validate_arrival(rider, delivery, target="dropoff", now=now)
+    location = validate_arrival(rider, delivery, target="dropoff", now=now, reading=reading)
     candidate = _digest(key, delivery.pk, verification.pk, otp)
     if not hmac.compare_digest(candidate, verification.code_digest):
         verification.failed_attempts += 1

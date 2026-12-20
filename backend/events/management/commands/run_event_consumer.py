@@ -19,8 +19,10 @@ class Command(BaseCommand):
             try:
                 self.stdout.write(f"Consumer started in group {group.group_id}.")
                 while not stop.requested:
-                    close_old_connections()
-                    consumer.process_next()
+                    if not consumer.process_next():
+                        # Release the database connection only when there is nothing to do. Opening a
+                        # new one for every message would take far longer than handling the message.
+                        close_old_connections()
             except EventProcessingError as exc:
                 raise CommandError(f"Stopped at {exc}. It is read again after a restart.") from exc
             finally:

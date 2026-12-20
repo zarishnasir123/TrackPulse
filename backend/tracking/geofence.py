@@ -6,7 +6,8 @@ from django.conf import settings
 from django.utils import timezone
 
 from .geo_distance import GeoDistanceService
-from .models import LatestRiderLocation
+from .location_store import latest_positions
+from .positions import RiderPosition
 
 
 class ArrivalLocationError(Exception):
@@ -24,12 +25,20 @@ class ArrivalLocation:
     metadata: dict
 
 
-def validate_arrival(rider, delivery, *, target, now):
-    """Validate the latest GPS reading while the caller holds the rider lock."""
+def validate_arrival(rider, delivery, *, target, now, reading=None):
+    """Check that the rider is at the target, while the caller holds the rider lock.
+
+    The app sends its GPS reading along with the action. The decision then needs neither Kafka nor
+    Redis, and it cannot see an older position because the tracking consumer is still behind.
+    Without a reading, the rider's newest known position counts.
+    """
     if target not in ("pickup", "dropoff"):
         raise ValueError("Arrival target must be pickup or dropoff.")
 
-    reading = LatestRiderLocation.objects.filter(rider_id=rider.pk).first()
+    if reading is not None:
+        reading = RiderPosition(rider_id=rider.pk, received_at=now, **reading)
+    else:
+        reading = latest_positions([rider.pk]).get(rider.pk)
     if reading is None:
         raise ArrivalLocationError("gps_location_missing", "Submit your current GPS location first.")
 

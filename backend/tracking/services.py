@@ -1,13 +1,16 @@
 from datetime import timedelta
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from accounts.models import RiderProfile
 from events.factory import build_rider_location_updated_event
-from events.services import save_to_outbox
+from events.telemetry import publish_telemetry
+from orders.lifecycle import DeliveryStatus
 
-from .models import LatestRiderLocation, RiderLocation
+from .models import DeliveryTracking, LatestRiderLocation, RiderLocation
+from .positions import RiderPosition
 
 
 MAX_LOCATION_AGE = timedelta(minutes=5)
@@ -50,30 +53,53 @@ def set_rider_online(user, *, is_online):
     return rider
 
 
-@transaction.atomic
-def record_rider_location(user, *, latitude, longitude, recorded_at, accuracy_meters=None):
-    received_at = timezone.now()
-    rider = _lock_rider_profile(user)
+def report_rider_location(user, *, latitude, longitude, recorded_at, accuracy_meters=None):
+    """Hand a GPS reading to Kafka and return it once Kafka has confirmed it.
+
+    The reading is not written to the database here. The tracking consumer stores it, and it also
+    recognises readings that arrive twice or too late. Raise PublishError if Kafka does not confirm.
+    """
     now = timezone.now()
     if recorded_at > now + MAX_CLOCK_SKEW:
         raise FutureLocation("Location timestamp is more than 30 seconds ahead of server time.")
     if recorded_at < now - MAX_LOCATION_AGE:
         raise StaleLocation("Location timestamp is more than five minutes old.")
 
-    latest = getattr(rider, "latest_location", None)
-    if latest is not None and recorded_at <= latest.recorded_at:
-        raise StaleLocation("Location timestamp must be newer than the last accepted reading.")
+    position = RiderPosition(
+        rider_id=get_rider_profile(user).pk, latitude=float(latitude), longitude=float(longitude),
+        recorded_at=recorded_at, received_at=now,
+        accuracy_meters=None if accuracy_meters is None else float(accuracy_meters),
+    )
+    publish_telemetry(build_rider_location_updated_event(position))
+    return position
 
-    position = {
-        "latitude": latitude,
-        "longitude": longitude,
-        "recorded_at": recorded_at,
-        "received_at": received_at,
-        "accuracy_meters": accuracy_meters,
+
+@transaction.atomic
+def persist_position(position):
+    """Store one sample of a rider's route in PostgreSQL. Storing the same reading twice changes nothing."""
+    if not RiderProfile.objects.filter(pk=position.rider_id).exists():
+        # The account was deleted while its last readings were still waiting in Kafka.
+        return
+    values = {
+        "latitude": position.latitude, "longitude": position.longitude,
+        "recorded_at": position.recorded_at, "received_at": position.received_at,
+        "accuracy_meters": position.accuracy_meters,
     }
-    location = RiderLocation.objects.create(rider=rider, **position)
-    LatestRiderLocation.objects.update_or_create(rider=rider, defaults=position)
-    rider.last_seen_at = now
-    rider.save(update_fields=("last_seen_at", "updated_at"))
-    save_to_outbox(build_rider_location_updated_event(location))
-    return location
+    RiderLocation.objects.bulk_create(
+        [RiderLocation(rider_id=position.rider_id, **values)], ignore_conflicts=True,
+    )
+    _, created = LatestRiderLocation.objects.get_or_create(rider_id=position.rider_id, defaults=values)
+    if not created:
+        LatestRiderLocation.objects.filter(
+            rider_id=position.rider_id, recorded_at__lt=position.recorded_at,
+        ).update(**values)
+    RiderProfile.objects.filter(
+        Q(last_seen_at__isnull=True) | Q(last_seen_at__lt=position.received_at), pk=position.rider_id,
+    ).update(last_seen_at=position.received_at)
+    # Customers may see the position while the rider is working on their order.
+    DeliveryTracking.objects.filter(
+        Q(location_recorded_at__isnull=True) | Q(location_recorded_at__lt=position.recorded_at),
+        rider_id=position.rider_id, status__in=(DeliveryStatus.ASSIGNED, DeliveryStatus.PICKED_UP),
+    ).update(
+        latitude=position.latitude, longitude=position.longitude, location_recorded_at=position.recorded_at,
+    )

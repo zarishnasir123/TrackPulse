@@ -11,7 +11,7 @@ from orders.models import ACTIVE_DELIVERY_STATUSES, Delivery
 from tracking.geo_distance import GeoDistanceService
 
 from .models import DispatchAttempt, DispatchJob, RiderReservation
-from .rider_search import eligible_locations
+from .rider_search import eligible_positions
 
 
 logger = logging.getLogger(__name__)
@@ -141,12 +141,11 @@ def _validate_candidate(delivery, job, rider, now):
     ):
         raise ReservationConflict("rider_not_selected")
 
-    location = eligible_locations(now).filter(rider=rider).values_list("latitude", "longitude").first()
-    if location is None:
+    position = eligible_positions(now, rider_ids=[rider.pk]).get(rider.pk)
+    if position is None:
         raise ReservationConflict("rider_not_eligible")
 
     order = delivery.order
     pickup = (float(order.pickup_latitude), float(order.pickup_longitude))
-    rider_location = tuple(map(float, location))
-    if GeoDistanceService.distance_km(pickup, rider_location) > float(attempt.search_radius_km):
+    if GeoDistanceService.distance_km(pickup, position.point) > float(attempt.search_radius_km):
         raise ReservationConflict("rider_outside_search_radius")

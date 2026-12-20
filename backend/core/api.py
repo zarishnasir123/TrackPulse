@@ -97,7 +97,10 @@ def form_data(request, form_class, *, allow_empty=False):
     return validate_form(form)
 
 
-def paginate(request, queryset, serializer):
+def paginate(request, queryset, serializer, *, whole_page=False):
+    """Answer with one page. With whole_page the serializer gets all items at once, so that it
+    can load related data for them together.
+    """
     errors = {}
     values = {}
     for name, default, limit in (("page", 1, None), ("page_size", 20, 100)):
@@ -118,9 +121,10 @@ def paginate(request, queryset, serializer):
         page = paginator.page(values["page"])
     except EmptyPage:
         return validation_error({"page": ["That page does not exist."]})
+    items = list(page)
     return JsonResponse({
         "count": paginator.count,
         "page": page.number,
         "page_size": paginator.per_page,
-        "results": [serializer(item) for item in page],
+        "results": serializer(items) if whole_page else [serializer(item) for item in items],
     })

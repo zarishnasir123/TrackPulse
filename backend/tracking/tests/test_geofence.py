@@ -12,7 +12,7 @@ from accounts.tests.test_jwt import PASSWORD, new_client, post_json
 from orders.tests.test_delivery_transitions import create_assigned_delivery
 from tracking.geofence import ArrivalLocationError, validate_arrival
 from tracking.models import LatestRiderLocation, RiderLocation
-from tracking.services import record_rider_location
+from tracking.services import report_rider_location
 
 
 @override_settings(
@@ -39,12 +39,12 @@ class ArrivalGeofenceTests(TestCase):
         position, _ = LatestRiderLocation.objects.update_or_create(rider=self.rider, defaults=sample)
         return position
 
-    def verify(self, target="pickup"):
-        return validate_arrival(self.rider, self.delivery, target=target, now=self.now)
+    def verify(self, target="pickup", reading=None):
+        return validate_arrival(self.rider, self.delivery, target=target, now=self.now, reading=reading)
 
-    def assert_rejected(self, code, target="pickup"):
+    def assert_rejected(self, code, target="pickup", reading=None):
         with self.assertRaises(ArrivalLocationError) as caught:
-            self.verify(target)
+            self.verify(target, reading)
         self.assertEqual(caught.exception.code, code)
         return caught.exception
 
@@ -118,12 +118,36 @@ class ArrivalGeofenceTests(TestCase):
         invalid = SimpleNamespace(
             latitude=91, longitude=0, recorded_at=self.now, received_at=self.now, accuracy_meters=10,
         )
-        with patch("tracking.geofence.LatestRiderLocation.objects.filter") as query:
-            query.return_value.first.return_value = invalid
+        with patch("tracking.geofence.latest_positions", return_value={self.rider.pk: invalid}):
             self.assert_rejected("gps_location_invalid")
 
+    def test_reading_sent_with_the_action_counts_instead_of_the_stored_position(self):
+        order = self.delivery.order
+        reading = {
+            "latitude": Decimal(order.dropoff_latitude), "longitude": Decimal(order.dropoff_longitude),
+            "recorded_at": self.now - timedelta(seconds=1), "accuracy_meters": 8.0,
+        }
+        self.store_latest()
+        with patch("tracking.geofence.latest_positions") as stored:
+            accepted = self.verify("dropoff", reading)
+            self.assert_rejected("outside_pickup_geofence", "pickup", reading)
+            for changes, code in (
+                ({"recorded_at": self.now - timedelta(seconds=31)}, "gps_location_stale"),
+                ({"recorded_at": self.now + timedelta(seconds=1)}, "gps_location_invalid"),
+                ({"accuracy_meters": None}, "gps_accuracy_insufficient"),
+            ):
+                with self.subTest(code=code):
+                    self.assert_rejected(code, "dropoff", {**reading, **changes})
+        stored.assert_not_called()
+        self.assertEqual(accepted.metadata, {
+            "distance_meters": 0, "accuracy_meters": 8.0,
+            "recorded_at": reading["recorded_at"].isoformat(), "received_at": self.now.isoformat(),
+        })
 
-@override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"])
+
+@override_settings(
+    PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"], TRACKPULSE_LOCATION_HISTORY_SECONDS=0,
+)
 class RiderGPSInputTests(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -133,11 +157,11 @@ class RiderGPSInputTests(TestCase):
         )
         cls.rider = RiderProfile.objects.create(user=cls.user)
 
-    def test_gps_service_persists_same_server_receipt_and_accuracy_in_both_records(self):
+    def test_same_server_receipt_and_accuracy_arrive_in_both_records(self):
         observed_at = timezone.now()
         captured_at = observed_at + timedelta(seconds=2)
         with patch("django.utils.timezone.now", return_value=captured_at):
-            record_rider_location(
+            report_rider_location(
                 self.user, latitude=32.191, longitude=74.198, recorded_at=observed_at, accuracy_meters=12.5,
             )
 
@@ -159,7 +183,7 @@ class RiderGPSInputTests(TestCase):
         payload = {"latitude": 32.191, "longitude": 74.198, "recorded_at": (now - timedelta(seconds=2)).isoformat()}
 
         legacy = post_json(client, url, payload, token)
-        self.assertEqual(legacy.status_code, 201)
+        self.assertEqual(legacy.status_code, 202)
         self.assertIsNone(legacy.json()["location"]["accuracy_meters"])
         self.assertIsNotNone(legacy.json()["location"]["received_at"])
 
@@ -172,7 +196,7 @@ class RiderGPSInputTests(TestCase):
                 invalid = post_json(client, url, payload | extra, token)
                 self.assertEqual(invalid.status_code, 400)
         valid = post_json(client, url, payload | {"accuracy_meters": 19.5}, token)
-        self.assertEqual(valid.status_code, 201)
+        self.assertEqual(valid.status_code, 202)
         self.assertEqual(valid.json()["location"]["accuracy_meters"], 19.5)
         self.assertEqual(RiderLocation.objects.filter(rider=self.rider).count(), 2)
 
