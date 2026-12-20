@@ -1,6 +1,8 @@
 from django.db import transaction
 
 from dispatch.services import enqueue_delivery
+from events.factory import build_order_created_event
+from events.services import save_to_outbox
 
 from .delivery_exceptions import DeliveryConflict, cancel_customer_delivery
 from .delivery_transitions import append_delivery_history
@@ -21,6 +23,7 @@ def create_order(customer, data):
         occurred_at=delivery.created_at,
     )
     enqueue_delivery(delivery, now=delivery.created_at)
+    save_to_outbox(build_order_created_event(order))
     return order
 
 

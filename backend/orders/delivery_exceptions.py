@@ -7,6 +7,8 @@ from django.utils import timezone
 
 from accounts.models import RiderProfile, User
 from dispatch.services import cancel_delivery_dispatch, enqueue_delivery
+from events.factory import build_order_cancelled_event
+from events.services import save_to_outbox
 from tracking.geofence import validate_arrival
 
 from .delivery_transitions import (
@@ -116,6 +118,7 @@ def cancel_customer_delivery(delivery_id, *, actor, reason="", allow_replay=True
     if rider is not None:
         close_rider_assignment(delivery, rider, DeliveryAssignmentHistory.EndReason.CANCELLED, now=now)
         release_rider_capacity(rider)
+    save_to_outbox(build_order_cancelled_event(delivery.order))
     return delivery
 
 
