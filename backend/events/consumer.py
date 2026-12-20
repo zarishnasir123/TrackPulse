@@ -3,6 +3,7 @@ import logging
 from confluent_kafka import Consumer, KafkaException
 from django.conf import settings
 
+from .idempotency import process_once
 from .schemas import EventValidationError, parse_event
 
 logger = logging.getLogger(__name__)
@@ -34,8 +35,8 @@ class EventConsumer:
     def process_next(self, timeout=1.0):
         """Handle at most one message and return whether there was one.
 
-        If the process stops after the handler but before the commit, the same event arrives
-        again. Handlers with real side effects must therefore tolerate a repeated event_id.
+        The offset is committed only after the database work, or after the event turned out to be
+        a duplicate. If the process stops in between, the event arrives again and is recognised.
         """
         message = self._consumer.poll(timeout)
         if message is None:
@@ -51,9 +52,7 @@ class EventConsumer:
         position = {"topic": message.topic(), "partition": message.partition(), "offset": message.offset()}
         try:
             event = parse_event(message.value())
-            handler = self.group.handlers.get(event.event_type)
-            if handler is not None:
-                handler(event)
+            outcome = process_once(self.group, event, **position)
         except Exception as exc:
             # Validation messages are safe to show. Other errors could contain personal data.
             reason = str(exc).rstrip(".") if isinstance(exc, EventValidationError) else type(exc).__name__
@@ -65,7 +64,7 @@ class EventConsumer:
             ) from exc
 
         self._commit(message)
-        logger.info("event_handled" if handler else "event_skipped", extra={
+        logger.info(outcome.value, extra={
             "consumer_group": self.group.group_id, "event_type": event.event_type, "event_id": event.event_id,
             "message_key": event.aggregate_id, **position,
         })
@@ -79,7 +78,8 @@ class EventConsumer:
         try:
             self._consumer.commit(message=message, asynchronous=False)
         except KafkaException as exc:
-            # Usually the partition just moved to another member, which will handle the message again.
+            # Nothing is skipped: the event is already applied. Usually the partition just moved to
+            # another member, which reads the message again and recognises it as a duplicate.
             logger.warning("offset_commit_failed", extra={
                 "consumer_group": self.group.group_id, "topic": message.topic(),
                 "partition": message.partition(), "offset": message.offset(), "error": str(exc),

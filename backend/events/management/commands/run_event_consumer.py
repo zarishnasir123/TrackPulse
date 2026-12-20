@@ -1,4 +1,5 @@
 from django.core.management.base import BaseCommand, CommandError
+from django.db import close_old_connections
 
 from events.consumer import EventConsumer, EventProcessingError
 from events.consumer_groups import CONSUMER_GROUPS
@@ -21,9 +22,11 @@ class Command(BaseCommand):
             with GracefulStop(self.stdout) as stop:
                 self.stdout.write(f"Consumer started in group {group.group_id}.")
                 while not stop.requested:
+                    close_old_connections()
                     consumer.process_next()
         except EventProcessingError as exc:
             raise CommandError(f"Stopped at {exc}. It is read again after a restart.") from exc
         finally:
             consumer.close()
+            close_old_connections()
         self.stdout.write("Consumer stopped.")

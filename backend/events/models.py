@@ -97,3 +97,30 @@ class OutboxIntervention(models.Model):
 
     def __str__(self):
         return f"Outbox intervention #{self.pk}"
+
+
+class ProcessedEvent(models.Model):
+    """Proof that one consumer group has already applied one event.
+
+    Kafka can deliver an event more than once, at the same or at another offset.
+    Only the event_id stays the same, so that is what identifies a repeat.
+    """
+
+    consumer_group = models.CharField(max_length=100)
+    event_id = models.UUIDField()
+    # Where the group first handled the event. For tracing only.
+    topic = models.CharField(max_length=249)
+    partition = models.PositiveIntegerField()
+    offset = models.PositiveBigIntegerField()
+    processed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            # Per group, because every group has its own work to do for the same event.
+            models.UniqueConstraint(
+                fields=("consumer_group", "event_id"), name="unique_processed_event_per_group",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.event_id} in {self.consumer_group}"

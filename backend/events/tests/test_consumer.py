@@ -13,6 +13,7 @@ from events.consumer import EventConsumer, EventProcessingError
 from events.consumer_groups import CONSUMER_GROUPS, ConsumerGroup
 from events.event_types import AggregateType, EventType
 from events.factory import build_event
+from events.idempotency import Outcome
 from events.management.commands import run_event_consumer
 from events.producer import EventProducer
 from events.schemas import EventValidationError, parse_event
@@ -34,6 +35,15 @@ def as_message(value, *, error=None, offset=7):
         "value.return_value": value, "error.return_value": error, "topic.return_value": "order-events",
         "partition.return_value": 1, "offset.return_value": offset,
     })
+
+
+def run_handler(group, event, **position):
+    """Stands in for process_once(), so these tests need no database."""
+    handler = group.handlers.get(event.event_type)
+    if handler is None:
+        return Outcome.SKIPPED
+    handler(event)
+    return Outcome.HANDLED
 
 
 class ParseEventTests(SimpleTestCase):
@@ -58,6 +68,7 @@ class ParseEventTests(SimpleTestCase):
                 parse_event(value)
 
 
+@patch("events.consumer.process_once", run_handler)
 class ProcessNextTests(SimpleTestCase):
     def setUp(self):
         self.calls = []
@@ -100,6 +111,11 @@ class ProcessNextTests(SimpleTestCase):
         _, record = self.process(as_message(json.dumps(order_event().to_dict())))
         self.assertEqual((record.getMessage(), self.calls), ("event_skipped", ["commit"]))
 
+    def test_duplicate_is_committed_so_that_it_does_not_come_back(self):
+        with patch("events.consumer.process_once", return_value=Outcome.DUPLICATE):
+            _, record = self.process(as_message(json.dumps(order_event().to_dict())))
+        self.assertEqual((record.getMessage(), self.calls), ("event_duplicate", ["commit"]))
+
     def test_failed_or_invalid_message_is_not_committed(self):
         def broken_handler(event):
             raise RuntimeError("customer@example.test is unreachable")
@@ -138,6 +154,7 @@ class ProcessNextTests(SimpleTestCase):
         self.assertEqual(logs.records[0].getMessage(), "offset_commit_failed")
 
 
+@patch("events.consumer.process_once", run_handler)
 class ConsumerGroupTests(SimpleTestCase):
     """Uses the Kafka library's in-process mock cluster, so no real broker is needed."""
 
