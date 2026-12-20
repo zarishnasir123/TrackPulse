@@ -17,6 +17,8 @@ class DispatchLogFormatter(logging.Formatter):
             "timestamp": datetime.fromtimestamp(record.created, tz=UTC).isoformat(),
             "level": record.levelname,
             "logger": record.name,
+            # Tells several workers apart when their logs are read together.
+            "process": record.process,
             "event": record.getMessage(),
         }
         event.update({name: getattr(record, name) for name in self.fields if hasattr(record, name)})

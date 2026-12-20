@@ -22,7 +22,7 @@ def save_to_outbox(event):
         )
 
     route = route_event(event)
-    return OutboxEvent.objects.create(
+    saved = OutboxEvent.objects.create(
         event_id=event.event_id,
         event_type=event.event_type,
         event_version=event.event_version,
@@ -32,6 +32,9 @@ def save_to_outbox(event):
         message_key=route.key,
         payload=event.to_dict(),
     )
+    # Logged only if the business change really commits. The event_id then leads through all later logs.
+    _log_after_commit("outbox_event_saved", saved)
+    return saved
 
 
 @transaction.atomic
@@ -57,8 +60,12 @@ def retry_failed_events(event_ids, *, actor, reason):
         status=OutboxEvent.Status.PENDING, attempt_count=0, next_retry_at=timezone.now(),
     )
     for event in events:
-        transaction.on_commit(partial(logger.info, "outbox_event_retry_requested", extra={
-            "event_id": event.event_id, "event_type": event.event_type,
-            "topic": event.topic, "message_key": event.message_key,
-        }), robust=True)
+        _log_after_commit("outbox_event_retry_requested", event)
     return len(events)
+
+
+def _log_after_commit(name, event):
+    transaction.on_commit(partial(logger.info, name, extra={
+        "event_id": event.event_id, "event_type": event.event_type,
+        "topic": event.topic, "message_key": event.message_key,
+    }), robust=True)
