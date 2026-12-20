@@ -354,7 +354,7 @@ class PublisherCommandTests(QuietLogsMixin, TestCase):
         save_event(102)
         waits = []
 
-        def pause(command, seconds):
+        def wait(stop, seconds):
             waits.append(seconds)
             if seconds == run_outbox_publisher.POLL_SECONDS:
                 # Nothing is ready any more, so press Ctrl+C the way the terminal would.
@@ -362,7 +362,7 @@ class PublisherCommandTests(QuietLogsMixin, TestCase):
 
         handler_before = signal.getsignal(signal.SIGINT)
         with (
-            patch.object(run_outbox_publisher.Command, "pause", pause),
+            patch.object(run_outbox_publisher.GracefulStop, "wait", wait),
             patch.object(run_outbox_publisher, "close_old_connections"),
         ):
             output = self.run_command(FakeProducer("101"))

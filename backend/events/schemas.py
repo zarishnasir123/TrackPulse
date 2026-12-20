@@ -1,3 +1,4 @@
+import json
 from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
@@ -48,6 +49,29 @@ class DomainEvent:
             "aggregate_id": self.aggregate_id,
             "payload": dict(self.payload),
         }
+
+
+def parse_event(value):
+    """Rebuild an event from a Kafka message, or raise EventValidationError."""
+    try:
+        data = json.loads(value)
+        event = DomainEvent(
+            event_id=UUID(data["event_id"]),
+            event_type=EventType(data["event_type"]),
+            event_version=data["event_version"],
+            occurred_at=datetime.fromisoformat(data["occurred_at"]),
+            source=data["source"],
+            aggregate_type=AggregateType(data["aggregate_type"]),
+            aggregate_id=data["aggregate_id"],
+            payload=dict(data["payload"]),
+        )
+    except (AttributeError, KeyError, TypeError, ValueError) as exc:
+        raise EventValidationError("The message is not a valid event envelope.") from exc
+
+    schema = validate_payload(event.event_type, event.payload)
+    if event.event_version != schema.version:
+        raise EventValidationError(f"Version {event.event_version} of '{event.event_type}' is not supported.")
+    return event
 
 
 def validate_payload(event_type, payload):

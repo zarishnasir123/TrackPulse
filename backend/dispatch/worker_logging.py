@@ -9,6 +9,7 @@ class DispatchLogFormatter(logging.Formatter):
         "previous_status", "next_retry_at", "deadline_at", "lease_expires_at", "conflict_code",
         "delivery_id", "new_status", "exception_id", "resolution_action",
         "event_id", "event_type", "topic", "message_key", "partition", "offset", "attempt_count", "error",
+        "consumer_group", "partitions", "order_id", "customer_id",
     )
 
     def format(self, record):
