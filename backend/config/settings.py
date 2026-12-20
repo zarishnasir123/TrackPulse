@@ -254,6 +254,7 @@ LOGGING = {
     },
     "loggers": {
         "dispatch": {"handlers": ["dispatch_console"], "level": "INFO", "propagate": False},
+        "events": {"handlers": ["dispatch_console"], "level": "INFO", "propagate": False},
         "orders.delivery_exceptions": {"handlers": ["dispatch_console"], "level": "INFO", "propagate": False},
     },
 }
