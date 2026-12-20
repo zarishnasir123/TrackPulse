@@ -129,6 +129,7 @@ class OutboxRuleTests(TestCase):
             ("outbox_event_status_valid", {"status": "SENT"}),
             ("outbox_event_published_matches", {"status": "PUBLISHED"}),
             ("outbox_event_published_matches", {"published_at": timezone.now()}),
+            ("outbox_event_claim_matches", {"status": "PROCESSING"}),
             ("outbox_event_claim_matches", {"claim_token": uuid4()}),
             ("outbox_event_claim_matches", {"lease_expires_at": timezone.now()}),
         ):

@@ -5,28 +5,29 @@ from time import monotonic, sleep
 from django.core.management.base import BaseCommand, CommandError
 from django.db import OperationalError, close_old_connections
 
-from events.producer import EventProducer, PublishError
+from events.models import OutboxEvent
+from events.producer import EventProducer
 from events.publisher import publish_next_event
 
 
 logger = logging.getLogger(__name__)
 
 POLL_SECONDS = 1
-RETRY_SECONDS = 5
+DATABASE_RETRY_SECONDS = 5
 
 
 class Command(BaseCommand):
-    help = "Publish saved outbox events to Kafka. Run only one publisher at a time."
+    help = "Publish saved outbox events to Kafka. Several publishers can run at the same time."
 
     stopping = False
 
     def add_arguments(self, parser):
-        parser.add_argument("--once", action="store_true", help="Publish the events waiting now and exit.")
+        parser.add_argument("--once", action="store_true", help="Publish the events that are ready now and exit.")
 
     def handle(self, *args, **options):
         producer = EventProducer()
         if options["once"]:
-            self.publish_waiting_events(producer)
+            self.publish_ready_events(producer)
             return
 
         previous_handlers = {
@@ -38,7 +39,7 @@ class Command(BaseCommand):
                 close_old_connections()
                 self.pause(self.publish_one(producer))
         except KeyboardInterrupt:
-            # Second Ctrl+C: the event in flight stays pending and is sent again on the next run.
+            # Second Ctrl+C: another worker takes over the event in flight when its lease ends.
             pass
         finally:
             for signum, handler in previous_handlers.items():
@@ -46,24 +47,25 @@ class Command(BaseCommand):
             close_old_connections()
         self.stdout.write("Outbox publisher stopped.")
 
-    def publish_waiting_events(self, producer):
-        published = 0
-        try:
-            while publish_next_event(producer) is not None:
+    def publish_ready_events(self, producer):
+        published = unconfirmed = 0
+        while (event := publish_next_event(producer)) is not None:
+            if event.status == OutboxEvent.Status.PUBLISHED:
                 published += 1
-        except PublishError as exc:
-            raise CommandError(f"Published {published} events, then Kafka failed: {exc}") from exc
+            else:
+                unconfirmed += 1
+        if unconfirmed:
+            raise CommandError(f"Published {published} events. Kafka did not confirm {unconfirmed}.")
         self.stdout.write(f"Published {published} events.")
 
     def publish_one(self, producer):
         """Publish one event and return how many seconds to wait before looking again."""
         try:
             event = publish_next_event(producer)
-        except PublishError:
-            return RETRY_SECONDS
         except OperationalError:
             logger.warning("Outbox database connection interrupted. Retrying.")
-            return RETRY_SECONDS
+            return DATABASE_RETRY_SECONDS
+        # A failed event already has its own retry time, so other events do not have to wait for it.
         return POLL_SECONDS if event is None else 0
 
     def pause(self, seconds):

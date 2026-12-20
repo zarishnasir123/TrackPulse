@@ -294,3 +294,24 @@ KAFKA_ORDER_TOPIC = os.getenv("KAFKA_ORDER_TOPIC", "order-events")
 KAFKA_DISPATCH_TOPIC = os.getenv("KAFKA_DISPATCH_TOPIC", "dispatch-events")
 KAFKA_DELIVERY_TOPIC = os.getenv("KAFKA_DELIVERY_TOPIC", "delivery-events")
 KAFKA_LOCATION_TOPIC = os.getenv("KAFKA_LOCATION_TOPIC", "location-events")
+
+# A publisher owns an event until its lease ends. The lease must outlast one full attempt,
+# otherwise a second worker would take over while the first is still waiting for Kafka.
+try:
+    KAFKA_PUBLISH_TIMEOUT_SECONDS = int(os.getenv("KAFKA_PUBLISH_TIMEOUT_SECONDS", "10"))
+    KAFKA_PUBLISH_LEASE_SECONDS = int(os.getenv("KAFKA_PUBLISH_LEASE_SECONDS", "30"))
+    KAFKA_PUBLISH_MAX_ATTEMPTS = int(os.getenv("KAFKA_PUBLISH_MAX_ATTEMPTS", "5"))
+    KAFKA_PUBLISH_RETRY_SECONDS = int(os.getenv("KAFKA_PUBLISH_RETRY_SECONDS", "5"))
+    KAFKA_PUBLISH_RETRY_MAX_SECONDS = int(os.getenv("KAFKA_PUBLISH_RETRY_MAX_SECONDS", "300"))
+except ValueError as exc:
+    raise ImproperlyConfigured("Kafka publishing settings must be whole numbers.") from exc
+
+if (
+    KAFKA_PUBLISH_TIMEOUT_SECONDS <= 0
+    or KAFKA_PUBLISH_MAX_ATTEMPTS <= 0
+    or KAFKA_PUBLISH_RETRY_SECONDS <= 0
+    or KAFKA_PUBLISH_RETRY_MAX_SECONDS < KAFKA_PUBLISH_RETRY_SECONDS
+):
+    raise ImproperlyConfigured("Kafka publishing settings are out of range.")
+if KAFKA_PUBLISH_LEASE_SECONDS < 2 * KAFKA_PUBLISH_TIMEOUT_SECONDS:
+    raise ImproperlyConfigured("KAFKA_PUBLISH_LEASE_SECONDS must be at least twice KAFKA_PUBLISH_TIMEOUT_SECONDS.")

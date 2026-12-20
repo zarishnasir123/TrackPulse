@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
@@ -5,11 +6,14 @@ from .event_types import AggregateType, EventType
 
 
 class OutboxEvent(models.Model):
-    """An event that waits in PostgreSQL until the publisher worker sends it to Kafka."""
+    """An event that waits in PostgreSQL until a publisher worker sends it to Kafka."""
 
     class Status(models.TextChoices):
         PENDING = "PENDING", "Pending"
+        PROCESSING = "PROCESSING", "Processing"
+        RETRY_SCHEDULED = "RETRY_SCHEDULED", "Retry scheduled"
         PUBLISHED = "PUBLISHED", "Published"
+        FAILED = "FAILED", "Failed"
 
     event_id = models.UUIDField(unique=True, editable=False)
     event_type = models.CharField(max_length=50, choices=EventType.choices)
@@ -24,7 +28,7 @@ class OutboxEvent(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     published_at = models.DateTimeField(null=True, blank=True)
 
-    # The publisher worker uses these to claim, retry and report failures. A new event is due at once.
+    # Publisher workers use these to claim, retry and report failures. A new event is due at once.
     attempt_count = models.PositiveIntegerField(default=0)
     next_retry_at = models.DateTimeField(default=timezone.now)
     claim_token = models.UUIDField(null=True, blank=True, editable=False)
@@ -35,15 +39,23 @@ class OutboxEvent(models.Model):
         # Oldest first: events must leave in the order they were saved.
         ordering = ("id",)
         indexes = [
+            # Both skip published events, so claiming stays fast while the table grows.
             models.Index(
-                fields=("next_retry_at", "id"),
-                condition=models.Q(status="PENDING"),
-                name="outbox_event_due_idx",
+                fields=("id",),
+                condition=~models.Q(status="PUBLISHED"),
+                name="outbox_event_unresolved_idx",
+            ),
+            models.Index(
+                fields=("topic", "message_key", "id"),
+                condition=~models.Q(status="PUBLISHED"),
+                name="outbox_event_key_order_idx",
             ),
         ]
         constraints = [
             models.CheckConstraint(
-                condition=models.Q(status__in=("PENDING", "PUBLISHED")),
+                condition=models.Q(status__in=(
+                    "PENDING", "PROCESSING", "RETRY_SCHEDULED", "PUBLISHED", "FAILED",
+                )),
                 name="outbox_event_status_valid",
             ),
             models.CheckConstraint(
@@ -55,8 +67,11 @@ class OutboxEvent(models.Model):
             ),
             models.CheckConstraint(
                 condition=(
-                    models.Q(claim_token__isnull=True, lease_expires_at__isnull=True)
-                    | models.Q(claim_token__isnull=False, lease_expires_at__isnull=False)
+                    models.Q(status="PROCESSING", claim_token__isnull=False, lease_expires_at__isnull=False)
+                    | (
+                        ~models.Q(status="PROCESSING")
+                        & models.Q(claim_token__isnull=True, lease_expires_at__isnull=True)
+                    )
                 ),
                 name="outbox_event_claim_matches",
             ),
@@ -64,3 +79,21 @@ class OutboxEvent(models.Model):
 
     def __str__(self):
         return f"Outbox event #{self.pk} {self.event_type} ({self.status})"
+
+
+class OutboxIntervention(models.Model):
+    """Records which administrator gave a failed event new attempts, and why."""
+
+    event = models.ForeignKey(OutboxEvent, on_delete=models.PROTECT, related_name="interventions")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="outbox_interventions")
+    reason = models.CharField(max_length=500)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at", "-pk")
+        constraints = [
+            models.CheckConstraint(condition=~models.Q(reason=""), name="outbox_intervention_reason"),
+        ]
+
+    def __str__(self):
+        return f"Outbox intervention #{self.pk}"

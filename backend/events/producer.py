@@ -1,15 +1,5 @@
-from confluent_kafka import KafkaException, Producer
+from confluent_kafka import KafkaError, KafkaException, Producer
 from django.conf import settings
-
-PRODUCER_CONFIG = {
-    "client.id": "trackpulse-outbox-publisher",
-    # Confirm a message only after every in-sync replica has it.
-    "acks": "all",
-    # Keeps the client's own network retries from writing the same message twice.
-    "enable.idempotence": True,
-    # Report a failure after this time. The event then stays pending and is tried again.
-    "message.timeout.ms": 10_000,
-}
 
 
 class PublishError(Exception):
@@ -20,11 +10,18 @@ class EventProducer:
     """One long-lived Kafka client that sends a message and waits for the real result."""
 
     def __init__(self, config=None):
-        self._producer = Producer({
+        self._config = {
             "bootstrap.servers": settings.KAFKA_BOOTSTRAP_SERVERS,
-            **PRODUCER_CONFIG,
+            "client.id": "trackpulse-outbox-publisher",
+            # Confirm a message only after every in-sync replica has it.
+            "acks": "all",
+            # Keeps the client's own network retries from writing the same message twice.
+            "enable.idempotence": True,
+            # Report a failure after this time, so that the event can be scheduled for a retry.
+            "message.timeout.ms": settings.KAFKA_PUBLISH_TIMEOUT_SECONDS * 1000,
             **(config or {}),
-        })
+        }
+        self._producer = Producer(self._config)
 
     def publish(self, *, topic, key, value):
         """Return Kafka's confirmation, which holds the partition and offset, or raise PublishError."""
@@ -34,7 +31,9 @@ class EventProducer:
                 topic, key=key, value=value,
                 on_delivery=lambda error, message: reports.append((error, message)),
             )
-        except (BufferError, KafkaException) as exc:
+        except KafkaException as exc:
+            raise self._failure(exc.args[0]) from exc
+        except BufferError as exc:
             raise PublishError(str(exc)) from exc
 
         # produce() only puts the message in a local queue. poll() runs the callback once the
@@ -44,5 +43,14 @@ class EventProducer:
 
         error, message = reports[0]
         if error is not None:
-            raise PublishError(error.str())
+            raise self._failure(error)
         return message
+
+    def _failure(self, error: KafkaError):
+        """Turn a Kafka error into a PublishError.
+
+        A fatal error disables the client for good. Replace it, or every later event would fail too.
+        """
+        if error.fatal():
+            self._producer = Producer(self._config)
+        return PublishError(error.str())

@@ -8,7 +8,7 @@ class DispatchLogFormatter(logging.Formatter):
         "dispatch_job_id", "dispatch_attempt_id", "rider_profile_id", "reservation_id", "offer_id",
         "previous_status", "next_retry_at", "deadline_at", "lease_expires_at", "conflict_code",
         "delivery_id", "new_status", "exception_id", "resolution_action",
-        "event_id", "event_type", "topic", "message_key", "partition", "offset", "error",
+        "event_id", "event_type", "topic", "message_key", "partition", "offset", "attempt_count", "error",
     )
 
     def format(self, record):
