@@ -282,3 +282,14 @@ if (
     or TRACKPULSE_DISPATCH_POLL_SECONDS <= 0
 ):
     raise ImproperlyConfigured("TrackPulse dispatch timings must be positive.")
+
+
+
+# Kafka distributes events that are already saved in PostgreSQL. It never decides business state.
+KAFKA_BOOTSTRAP_SERVERS = os.getenv(
+    "KAFKA_BOOTSTRAP_SERVERS", "127.0.0.1:39092,127.0.0.1:49092,127.0.0.1:59092"
+)
+KAFKA_ORDER_TOPIC = os.getenv("KAFKA_ORDER_TOPIC", "order-events")
+KAFKA_DISPATCH_TOPIC = os.getenv("KAFKA_DISPATCH_TOPIC", "dispatch-events")
+KAFKA_DELIVERY_TOPIC = os.getenv("KAFKA_DELIVERY_TOPIC", "delivery-events")
+KAFKA_LOCATION_TOPIC = os.getenv("KAFKA_LOCATION_TOPIC", "location-events")
