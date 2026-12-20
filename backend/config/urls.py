@@ -18,5 +18,8 @@ urlpatterns = [
     path("api/dispatch/", include("dispatch.urls")),
     path("api/dispatcher/", include("orders.dispatcher_exception_urls")),
     path("api/live/", include("live.urls")),
+    path("api/notifications/", include("notifications.urls")),
+    path("api/analytics/", include("analytics.urls")),
+    path("api/routes/", include("tracking.route_urls")),
     path("api/", include("core.urls")),
 ]

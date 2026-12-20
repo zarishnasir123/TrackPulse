@@ -3,7 +3,7 @@
   "info": {
     "title": "TrackPulse API",
     "version": "0.11.0",
-    "description": "TrackPulse uses 15-minute JWT access tokens and a rotating HttpOnly refresh cookie. A login starts a refresh session with a fixed seven-day lifetime.\n\n**Try it out**\n\n1. Register a customer using a new username and email address.\n\n2. Log in with that email and password. Swagger keeps the access token in the current page and sends it on protected requests.\n\n3. Run **Get the current user**. Run **Refresh access** when you need a new access token. Wait for one refresh to finish before sending another. Every successful refresh replaces the cookie. Reuse of a consumed refresh token revokes that session.\n\n4. Test **List sessions**, **Log out**, or **Log out everywhere** to observe how revoking a session affects access.\n\n**Using another client**\n\nKeep cookies between requests. Call GET /api/auth/csrf/ and send the masked token as **X-CSRFToken** with its corresponding cookie on unsafe requests. Send **Authorization: Bearer <access_token>** on protected operations. Send the refresh cookie to **Refresh access**. Swagger obtains the CSRF token and sends the cookies automatically.\n\n**Orders, riders, and dispatch**\n\nUse a customer account to place or track its own orders. Sign in with a rider account to update a profile, availability, or location. Sign in as a dispatcher or admin to read the monitoring lists. Swagger applies the current access token and obtains a CSRF token on supported write operations.\n\n**Candidate ranking and route preview**\n\nUse a dispatcher account to rank nearby riders or preview a driving route. Requests use a prepared local road graph. Estimated travel times come from road lengths and estimated speeds. Road data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database License.\n\n**Gujranwala demo**\n\nCreate an order as a customer and note its delivery.id. As a rider, go online and execute Submit my location using the supplied coordinates. As a dispatcher, run Rank rider candidates for pickup with the delivery ID. Preview a driving route uses the same rider position and pickup. Submit a fresh rider location if the current reading is stale. If you use a road graph for another city, choose coordinates inside its service area.\n\n**Automatic dispatch**\n\nFor the local assignment demo, set TRACKPULSE_ENABLE_DISPATCH_OFFERS=True in backend/.env. Start Kafka and Redis, then run the Django application and the workers in separate terminals from backend/:\n\n- python manage.py runserver\n- python manage.py run_dispatch_worker\n- python manage.py run_offer_expiry_worker\n- python manage.py run_event_consumer --group trackpulse-tracking-v1\n\nTo watch a rider move, let the simulator play the rider's phone in another terminal. It signs in, goes online and reports a position every three seconds:\n\n- python manage.py simulate_rider rider@example.com --route a\n\nUse a customer account to create an order and an online rider account with a fresh GPS sample to retrieve and respond to the offer. The dispatch worker searches and reserves a rider, then releases its job claim while the offer is pending. Acceptance assigns the delivery; rejection or expiry frees the reservation and can trigger another search before the dispatch deadline. Customers can see their assigned rider’s profile ID on their order. Dispatchers can inspect the current rider, the latest offer, search attempts, and escalated jobs, and can restart an escalated search with an audit reason.\n\n**Verified delivery handover**\n\nFor the Gujranwala order example, each arrival action and Complete delivery offer a sample that sends the GPS reading along with the action. Riders also keep their position up to date with Submit my location, which dispatch uses to find the nearest rider. The default geofence radius is 100 metres and the default location limits are 30 seconds of age and 50 metres of reported accuracy. After the rider confirms drop-off arrival, generate the handover code as the order owner. Use the assigned rider account to submit that code to Complete delivery.\n\n**Delivery exceptions**\n\nAn order owner can cancel a delivery before pickup. An assigned rider can report an exception while executing the delivery. A dispatcher can review the exception and select an available resolution. Before pickup a redispatch can offer the same delivery to a different rider. With a parcel on board, the rider keeps capacity occupied through exception review and return. To confirm a return, send a fresh pickup GPS reading and explicitly confirm that the parcel was handed over."
+    "description": "TrackPulse uses 15-minute JWT access tokens and a rotating HttpOnly refresh cookie. A login starts a refresh session with a fixed seven-day lifetime.\n\n**Try it out**\n\n1. Register a customer using a new username and email address.\n\n2. Log in with that email and password. Swagger keeps the access token in the current page and sends it on protected requests.\n\n3. Run **Get the current user**. Run **Refresh access** when you need a new access token. Wait for one refresh to finish before sending another. Every successful refresh replaces the cookie. Reuse of a consumed refresh token revokes that session.\n\n4. Test **List sessions**, **Log out**, or **Log out everywhere** to observe how revoking a session affects access.\n\n**Using another client**\n\nKeep cookies between requests. Call GET /api/auth/csrf/ and send the masked token as **X-CSRFToken** with its corresponding cookie on unsafe requests. Send **Authorization: Bearer <access_token>** on protected operations. Send the refresh cookie to **Refresh access**. Swagger obtains the CSRF token and sends the cookies automatically.\n\n**Orders, riders, and dispatch**\n\nUse a customer account to place or track its own orders. Sign in with a rider account to update a profile, availability, or location. Sign in as a dispatcher or admin to read the monitoring lists. Swagger applies the current access token and obtains a CSRF token on supported write operations.\n\n**Candidate ranking and route preview**\n\nUse a dispatcher account to rank nearby riders or preview a driving route. Requests use a prepared local road graph. Estimated travel times come from road lengths and estimated speeds. Road data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database License.\n\n**Gujranwala demo**\n\nCreate an order as a customer and note its delivery.id. As a rider, go online and execute Submit my location using the supplied coordinates. As a dispatcher, run Rank rider candidates for pickup with the delivery ID. Preview a driving route uses the same rider position and pickup. Submit a fresh rider location if the current reading is stale. If you use a road graph for another city, choose coordinates inside its service area.\n\n**Automatic dispatch**\n\nFor the local assignment demo, set TRACKPULSE_ENABLE_DISPATCH_OFFERS=True in backend/.env. Start Kafka and Redis, then run the Django application and the workers in separate terminals from backend/:\n\n- python manage.py runserver\n- python manage.py run_dispatch_worker\n- python manage.py run_offer_expiry_worker\n- python manage.py run_event_consumer --group trackpulse-tracking-v1\n\nTo watch a rider move, let the simulator play the rider's phone in another terminal. It signs in, goes online and reports a position every three seconds:\n\n- python manage.py simulate_rider rider@example.com --route a\n\nTo give the analytics several weeks of history, run python manage.py seed_demo_data once. It only adds accounts that start with demo_ and their orders.\n\nUse a customer account to create an order and an online rider account with a fresh GPS sample to retrieve and respond to the offer. The dispatch worker searches and reserves a rider, then releases its job claim while the offer is pending. Acceptance assigns the delivery; rejection or expiry frees the reservation and can trigger another search before the dispatch deadline. Customers can see their assigned rider’s profile ID on their order. Dispatchers can inspect the current rider, the latest offer, search attempts, and escalated jobs, and can restart an escalated search with an audit reason.\n\n**Verified delivery handover**\n\nFor the Gujranwala order example, each arrival action and Complete delivery offer a sample that sends the GPS reading along with the action. Riders also keep their position up to date with Submit my location, which dispatch uses to find the nearest rider. The default geofence radius is 100 metres and the default location limits are 30 seconds of age and 50 metres of reported accuracy. After the rider confirms drop-off arrival, generate the handover code as the order owner. Use the assigned rider account to submit that code to Complete delivery.\n\n**Delivery exceptions**\n\nAn order owner can cancel a delivery before pickup. An assigned rider can report an exception while executing the delivery. A dispatcher can review the exception and select an available resolution. Before pickup a redispatch can offer the same delivery to a different rider. With a parcel on board, the rider keeps capacity occupied through exception review and return. To confirm a return, send a fresh pickup GPS reading and explicitly confirm that the parcel was handed over."
   },
   "servers": [
     {
@@ -42,6 +42,14 @@
     {
       "name": "Delivery exceptions",
       "description": "Dispatcher review, redispatch, resumption, and parcel return authorization."
+    },
+    {
+      "name": "Notifications",
+      "description": "In-app messages that the Kafka consumer writes for a user."
+    },
+    {
+      "name": "Analytics",
+      "description": "Figures for dispatchers: the current state and history per day, rider and hour."
     }
   ],
   "paths": {
@@ -574,6 +582,28 @@
           },
           {
             "$ref": "#/components/parameters/DeliveryStatusFilter"
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "finished"
+              ]
+            },
+            "description": "Several statuses at once."
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Order number, delivery number or a part of an address."
           }
         ],
         "responses": {
@@ -2316,6 +2346,74 @@
           },
           {
             "$ref": "#/components/parameters/CustomerIdFilter"
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "finished"
+              ]
+            },
+            "description": "Several statuses at once. Replaces status."
+          },
+          {
+            "name": "rider_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Only deliveries of this rider."
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Order number, delivery number or a part of an address."
+          },
+          {
+            "name": "created_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Placed on this local day or later."
+          },
+          {
+            "name": "created_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Placed on this local day or earlier."
+          },
+          {
+            "name": "ordering",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "created_at",
+                "-created_at",
+                "status",
+                "-status",
+                "customer",
+                "-customer"
+              ]
+            },
+            "description": "Default: newest first."
           }
         ],
         "responses": {
@@ -2369,6 +2467,15 @@
           },
           {
             "$ref": "#/components/parameters/RiderVehicleTypeFilter"
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Part of the rider's name."
           }
         ],
         "responses": {
@@ -2555,7 +2662,7 @@
         ],
         "operationId": "listDispatchJobs",
         "summary": "List dispatch jobs",
-        "description": "Requires the DISPATCHER role. Lists newest jobs first with their candidate, offered, or assigned rider when available. Use status to filter by dispatch state.",
+        "description": "Requires the DISPATCHER role. Lists newest jobs first with their candidate, offered, or assigned rider when available. Use status to filter by dispatch state, group to get every unfinished job, and order_id to get the jobs of one order.",
         "security": [
           {
             "bearerAuth": []
@@ -2564,6 +2671,27 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/DispatchJobStatusFilter"
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "description": "Use open for all jobs that are neither assigned nor cancelled.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "open"
+              ]
+            }
+          },
+          {
+            "name": "order_id",
+            "in": "query",
+            "description": "Only the dispatch jobs of this order.",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
           },
           {
             "$ref": "#/components/parameters/Page"
@@ -2908,6 +3036,899 @@
           },
           "415": {
             "$ref": "#/components/responses/UnsupportedMediaType"
+          }
+        }
+      }
+    },
+    "/api/notifications/": {
+      "get": {
+        "tags": [
+          "Notifications"
+        ],
+        "operationId": "listNotifications",
+        "summary": "List my notifications",
+        "description": "Newest first.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/PageSize"
+          },
+          {
+            "name": "unread",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            },
+            "description": "Only unread or only read ones."
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "order",
+                "assignment",
+                "dispatch",
+                "delivery"
+              ]
+            },
+            "description": "Only this category."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List my notifications.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "count": {
+                      "type": "integer"
+                    },
+                    "page": {
+                      "type": "integer"
+                    },
+                    "page_size": {
+                      "type": "integer"
+                    },
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Notification"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidQuery"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          }
+        }
+      }
+    },
+    "/api/notifications/unread-count/": {
+      "get": {
+        "tags": [
+          "Notifications"
+        ],
+        "operationId": "countUnreadNotifications",
+        "summary": "Count my unread notifications",
+        "description": "For the badge on every page.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Count my unread notifications.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "unread_count": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidQuery"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          }
+        }
+      }
+    },
+    "/api/notifications/{id}/read/": {
+      "post": {
+        "tags": [
+          "Notifications"
+        ],
+        "operationId": "readNotification",
+        "summary": "Mark a notification as read",
+        "description": "Repeating it keeps the first time.",
+        "security": [
+          {
+            "bearerAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Notification ID."
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RiderDeliveryActionRequest"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Mark a notification as read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "notification": {
+                      "$ref": "#/components/schemas/Notification"
+                    },
+                    "unread_count": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResourceNotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          }
+        }
+      }
+    },
+    "/api/notifications/read-all/": {
+      "post": {
+        "tags": [
+          "Notifications"
+        ],
+        "operationId": "readAllNotifications",
+        "summary": "Mark all notifications as read",
+        "description": "Send up_to_id with the newest notification on the screen. What arrived after it stays unread.",
+        "security": [
+          {
+            "bearerAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "up_to_id": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Mark all notifications as read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "unread_count": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          }
+        }
+      }
+    },
+    "/api/analytics/overview/": {
+      "get": {
+        "tags": [
+          "Analytics"
+        ],
+        "operationId": "getAnalyticsOverview",
+        "summary": "Show the operation right now",
+        "description": "Totals of today come from the Kafka consumer. Average times cover the last seven days.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Show the operation right now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsOverview"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidQuery"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          }
+        }
+      }
+    },
+    "/api/analytics/daily/": {
+      "get": {
+        "tags": [
+          "Analytics"
+        ],
+        "operationId": "getDailyAnalytics",
+        "summary": "Show figures per day",
+        "description": "Every day of the period appears. The cohort fields tell what became of the orders placed on a day, which is the only fair base for a success rate.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PeriodStart"
+          },
+          {
+            "$ref": "#/components/parameters/PeriodEnd"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Show figures per day.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "start": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "end": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "days": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AnalyticsDay"
+                      }
+                    },
+                    "statuses": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "integer"
+                      }
+                    },
+                    "pipeline": {
+                      "$ref": "#/components/schemas/AnalyticsPipeline"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidQuery"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          }
+        }
+      }
+    },
+    "/api/analytics/riders/": {
+      "get": {
+        "tags": [
+          "Analytics"
+        ],
+        "operationId": "getRiderPerformance",
+        "summary": "Compare riders",
+        "description": "Completed deliveries and answers to offers per rider.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PeriodStart"
+          },
+          {
+            "$ref": "#/components/parameters/PeriodEnd"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Compare riders.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "start": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "end": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "riders": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/RiderPerformance"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidQuery"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          }
+        }
+      }
+    },
+    "/api/analytics/activity/": {
+      "get": {
+        "tags": [
+          "Analytics"
+        ],
+        "operationId": "getOrderActivity",
+        "summary": "Show when orders come in",
+        "description": "One entry per weekday (Monday is 1) and local hour that has any order.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PeriodStart"
+          },
+          {
+            "$ref": "#/components/parameters/PeriodEnd"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Show when orders come in.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "start": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "end": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "cells": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "weekday": {
+                            "type": "integer"
+                          },
+                          "hour": {
+                            "type": "integer"
+                          },
+                          "orders": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidQuery"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          }
+        }
+      }
+    },
+    "/api/orders/summary/": {
+      "get": {
+        "tags": [
+          "Orders"
+        ],
+        "operationId": "getOrderSummary",
+        "summary": "Count my orders",
+        "description": "By status, and together as active and finished.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Count my orders.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "total": {
+                      "type": "integer"
+                    },
+                    "active": {
+                      "type": "integer"
+                    },
+                    "finished": {
+                      "type": "integer"
+                    },
+                    "by_status": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "integer"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidQuery"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          }
+        }
+      }
+    },
+    "/api/riders/me/performance/": {
+      "get": {
+        "tags": [
+          "Riders"
+        ],
+        "operationId": "getMyPerformance",
+        "summary": "Show my performance",
+        "description": "My completed deliveries and answers to offers in a period.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PeriodStart"
+          },
+          {
+            "$ref": "#/components/parameters/PeriodEnd"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Show my performance.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "start": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "end": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "performance": {
+                      "$ref": "#/components/schemas/RiderPerformance"
+                    },
+                    "days": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "date": {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          "completed": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidQuery"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          }
+        }
+      }
+    },
+    "/api/dispatch/orders/{id}/": {
+      "get": {
+        "tags": [
+          "Dispatch"
+        ],
+        "operationId": "getDispatchOrder",
+        "summary": "Open any order",
+        "description": "With its status history and the IDs of its dispatch jobs, newest first.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Order ID."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Open any order.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "order": {
+                      "$ref": "#/components/schemas/OrderDetail"
+                    },
+                    "dispatch_job_ids": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidQuery"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/ResourceNotFound"
+          }
+        }
+      }
+    },
+    "/api/dispatch/activity/": {
+      "get": {
+        "tags": [
+          "Dispatch"
+        ],
+        "operationId": "listDeliveryActivity",
+        "summary": "Follow all status changes",
+        "description": "The status changes of all deliveries, newest first.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/PageSize"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Follow all status changes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "count": {
+                      "type": "integer"
+                    },
+                    "page": {
+                      "type": "integer"
+                    },
+                    "page_size": {
+                      "type": "integer"
+                    },
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer"
+                          },
+                          "order_id": {
+                            "type": "integer"
+                          },
+                          "delivery_id": {
+                            "type": "integer"
+                          },
+                          "previous_status": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "new_status": {
+                            "type": "string"
+                          },
+                          "source": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "created_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidQuery"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/BusinessForbidden"
+          }
+        }
+      }
+    },
+    "/api/routes/preview/": {
+      "post": {
+        "tags": [
+          "Live tracking"
+        ],
+        "operationId": "previewRoute",
+        "summary": "Find the way between two points",
+        "description": "The fastest driving route over the prepared road network, as GeoJSON. Every signed-in user may ask, because it only describes public roads. Both points have to be inside the service area.",
+        "security": [
+          {
+            "bearerAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoutePreviewRequest"
+              },
+              "examples": {
+                "demo": {
+                  "$ref": "#/components/examples/GujranwalaRoutePreview"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The estimated driving route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutePreviewResponse"
+                },
+                "example": {
+                  "distance_km": 2.3,
+                  "estimated_duration_seconds": 420,
+                  "estimated_duration_minutes": 7,
+                  "route_geometry": {
+                    "type": "LineString",
+                    "coordinates": [
+                      [
+                        74.1945,
+                        32.1877
+                      ],
+                      [
+                        74.198,
+                        32.191
+                      ]
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRoutePreview"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/RouteNotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/RoadGraphUnavailable"
+          }
+        }
+      }
+    },
+    "/api/live/updates/ticket/": {
+      "post": {
+        "tags": [
+          "Live tracking"
+        ],
+        "operationId": "createUpdatesTicket",
+        "summary": "Follow my notifications live",
+        "description": "Every signed-in page can keep this connection open. It sends updates.snapshot with the number of unread notifications, and notification.created for each new one. Dispatchers also get operations.changed with a topic (analytics, delivery or dispatch) when figures are out of date and worth loading again.",
+        "security": [
+          {
+            "bearerAuth": [],
+            "csrfToken": []
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RiderDeliveryActionRequest"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/LiveTicketCreated"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "503": {
+            "$ref": "#/components/responses/LiveTrackingUnavailable"
           }
         }
       }
@@ -3377,7 +4398,8 @@
           "delivered_at",
           "cancelled_at",
           "returned_at",
-          "can_cancel"
+          "can_cancel",
+          "assigned_rider"
         ],
         "properties": {
           "id": {
@@ -3433,6 +4455,14 @@
           },
           "can_cancel": {
             "type": "boolean"
+          },
+          "assigned_rider": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RiderSummary"
+              }
+            ]
           }
         }
       },
@@ -3451,7 +4481,8 @@
           "dropoff_longitude",
           "created_at",
           "updated_at",
-          "delivery"
+          "delivery",
+          "customer_name"
         ],
         "properties": {
           "id": {
@@ -3512,6 +4543,9 @@
           },
           "delivery": {
             "$ref": "#/components/schemas/Delivery"
+          },
+          "customer_name": {
+            "type": "string"
           }
         }
       },
@@ -3667,7 +4701,9 @@
           "last_seen_at",
           "created_at",
           "updated_at",
-          "latest_location"
+          "latest_location",
+          "name",
+          "current_delivery"
         ],
         "properties": {
           "id": {
@@ -3733,6 +4769,24 @@
               }
             },
             "nullable": true
+          },
+          "name": {
+            "type": "string"
+          },
+          "current_delivery": {
+            "nullable": true,
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "order_id": {
+                "type": "integer"
+              },
+              "status": {
+                "type": "string"
+              }
+            }
           }
         }
       },
@@ -4049,7 +5103,8 @@
           "deadline_at",
           "selected_rider_id",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "order_id"
         ],
         "properties": {
           "id": {
@@ -4103,6 +5158,9 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "order_id": {
+            "type": "integer"
           }
         }
       },
@@ -4291,7 +5349,8 @@
         "required": [
           "job",
           "last_intervention",
-          "latest_offer"
+          "latest_offer",
+          "offers"
         ],
         "properties": {
           "job": {
@@ -4424,6 +5483,44 @@
                 "nullable": true
               }
             }
+          },
+          "offers": {
+            "type": "array",
+            "description": "Every rider who was asked, newest first.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "rider_id": {
+                  "type": "integer"
+                },
+                "rider_name": {
+                  "type": "string"
+                },
+                "offered_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "expires_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "responded_at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "rejection_reason": {
+                  "type": "string"
+                }
+              }
+            }
           }
         }
       },
@@ -4466,7 +5563,10 @@
           "estimated_duration_seconds",
           "offered_at",
           "expires_at",
-          "remaining_seconds"
+          "remaining_seconds",
+          "order_id",
+          "pickup",
+          "dropoff"
         ],
         "properties": {
           "id": {
@@ -4514,6 +5614,26 @@
             "type": "integer",
             "minimum": 0,
             "description": "Seconds until the earlier expiry, rounded up using server time. Zero when the offer cannot be acted on."
+          },
+          "order_id": {
+            "type": "integer"
+          },
+          "pickup": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Place"
+              }
+            ],
+            "description": "Only while the offer is open or after accepting it."
+          },
+          "dropoff": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Place"
+              }
+            ]
           }
         }
       },
@@ -4650,7 +5770,11 @@
           "picked_up_at",
           "delivered_at",
           "cancelled_at",
-          "returned_at"
+          "returned_at",
+          "pickup_latitude",
+          "pickup_longitude",
+          "dropoff_latitude",
+          "dropoff_longitude"
         ],
         "properties": {
           "id": {
@@ -4721,6 +5845,18 @@
             "type": "string",
             "format": "date-time",
             "nullable": true
+          },
+          "pickup_latitude": {
+            "type": "string"
+          },
+          "pickup_longitude": {
+            "type": "string"
+          },
+          "dropoff_latitude": {
+            "type": "string"
+          },
+          "dropoff_longitude": {
+            "type": "string"
           }
         }
       },
@@ -4983,7 +6119,9 @@
         "required": [
           "id",
           "delivery_id",
+          "order_id",
           "reported_by_id",
+          "reported_by_name",
           "reason_code",
           "description",
           "status_at_report",
@@ -5006,10 +6144,19 @@
             "format": "int64",
             "minimum": 1
           },
+          "order_id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
           "reported_by_id": {
             "type": "integer",
             "format": "int64",
             "minimum": 1
+          },
+          "reported_by_name": {
+            "type": "string",
+            "description": "Username of the rider who reported it."
           },
           "reason_code": {
             "type": "string",
@@ -5276,6 +6423,281 @@
             "type": "integer",
             "example": 15,
             "description": "An open connection sends at least one message in this time."
+          }
+        }
+      },
+      "RiderSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "vehicle_type": {
+            "type": "string"
+          }
+        }
+      },
+      "Place": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "latitude": {
+            "type": "string"
+          },
+          "longitude": {
+            "type": "string"
+          }
+        }
+      },
+      "Notification": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "event_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "event_type": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "order",
+              "assignment",
+              "dispatch",
+              "delivery"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "order_id": {
+            "type": "integer"
+          },
+          "delivery_id": {
+            "type": "integer"
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "read_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "SumAndCount": {
+        "type": "object",
+        "properties": {
+          "seconds": {
+            "type": "integer"
+          },
+          "count": {
+            "type": "integer"
+          }
+        },
+        "description": "Divide seconds by count for the average. To combine several periods, add up both first."
+      },
+      "AnalyticsPipeline": {
+        "type": "object",
+        "properties": {
+          "pending_events": {
+            "type": "integer"
+          },
+          "last_processed_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "description": "How many business events the analytics consumer has not counted yet."
+      },
+      "AnalyticsOverview": {
+        "type": "object",
+        "properties": {
+          "generated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "today": {
+            "type": "object",
+            "properties": {
+              "date": {
+                "type": "string",
+                "format": "date"
+              },
+              "orders": {
+                "type": "integer"
+              },
+              "completed": {
+                "type": "integer"
+              },
+              "cancelled": {
+                "type": "integer"
+              }
+            }
+          },
+          "orders": {
+            "type": "object",
+            "properties": {
+              "total": {
+                "type": "integer"
+              },
+              "active": {
+                "type": "integer"
+              },
+              "by_status": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "riders": {
+            "type": "object",
+            "properties": {
+              "available": {
+                "type": "integer"
+              },
+              "reserved": {
+                "type": "integer"
+              },
+              "busy": {
+                "type": "integer"
+              },
+              "offline": {
+                "type": "integer"
+              }
+            }
+          },
+          "jobs": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "dispatch_time": {
+            "$ref": "#/components/schemas/SumAndCount"
+          },
+          "delivery_time": {
+            "$ref": "#/components/schemas/SumAndCount"
+          },
+          "pipeline": {
+            "$ref": "#/components/schemas/AnalyticsPipeline"
+          }
+        }
+      },
+      "AnalyticsDay": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "orders": {
+            "type": "integer"
+          },
+          "completed": {
+            "type": "integer"
+          },
+          "cancelled": {
+            "type": "integer"
+          },
+          "assignments": {
+            "type": "integer"
+          },
+          "delivery_seconds": {
+            "type": "integer"
+          },
+          "delivery_count": {
+            "type": "integer"
+          },
+          "dispatch_seconds": {
+            "type": "integer"
+          },
+          "dispatch_count": {
+            "type": "integer"
+          },
+          "cohort_orders": {
+            "type": "integer"
+          },
+          "cohort_delivered": {
+            "type": "integer"
+          },
+          "cohort_closed": {
+            "type": "integer"
+          },
+          "jobs": {
+            "type": "integer"
+          },
+          "jobs_assigned": {
+            "type": "integer"
+          },
+          "retries": {
+            "type": "integer"
+          },
+          "escalations": {
+            "type": "integer"
+          }
+        }
+      },
+      "RiderPerformance": {
+        "type": "object",
+        "properties": {
+          "rider_id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "vehicle_type": {
+            "type": "string"
+          },
+          "is_online": {
+            "type": "boolean"
+          },
+          "availability_status": {
+            "type": "string"
+          },
+          "completed": {
+            "type": "integer"
+          },
+          "delivery_seconds": {
+            "type": "integer"
+          },
+          "offers": {
+            "type": "object",
+            "properties": {
+              "pending": {
+                "type": "integer"
+              },
+              "accepted": {
+                "type": "integer"
+              },
+              "rejected": {
+                "type": "integer"
+              },
+              "expired": {
+                "type": "integer"
+              },
+              "cancelled": {
+                "type": "integer"
+              }
+            }
           }
         }
       }
@@ -5865,6 +7287,16 @@
             }
           }
         }
+      },
+      "ResourceNotFound": {
+        "description": "It does not exist, or it belongs to somebody else (resource_not_found).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
       }
     },
     "parameters": {
@@ -6053,6 +7485,26 @@
           ],
           "default": "OPEN"
         }
+      },
+      "PeriodStart": {
+        "name": "start",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "format": "date"
+        },
+        "description": "First local day. Default: 29 days before the end."
+      },
+      "PeriodEnd": {
+        "name": "end",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "format": "date"
+        },
+        "description": "Last local day, included. Default: today. At most 366 days."
       }
     }
   }

@@ -117,8 +117,13 @@ class RiderOfferAPITests(TestCase):
         self.assertIn("no-store", active.headers["Cache-Control"])
         result = active.json()["offer"]
         self.assertEqual(set(result), {
-            "id", "delivery_id", "delivery_status", "status", "pickup_distance_km",
+            "id", "delivery_id", "order_id", "pickup", "dropoff", "delivery_status", "status", "pickup_distance_km",
             "estimated_duration_seconds", "offered_at", "expires_at", "remaining_seconds",
+        })
+        order = offer.reservation.dispatch_job.delivery.order
+        self.assertEqual(result["pickup"], {
+            "address": order.pickup_address, "latitude": f"{float(order.pickup_latitude):.6f}",
+            "longitude": f"{float(order.pickup_longitude):.6f}",
         })
         self.assertEqual(result["id"], str(offer.pk))
         self.assertEqual(result["delivery_id"], offer.reservation.dispatch_job.delivery_id)
@@ -130,6 +135,12 @@ class RiderOfferAPITests(TestCase):
         detail = self.get(self.detail_url(offer.pk))
         self.assertEqual(detail.status_code, 200)
         self.assertEqual(detail.json(), active.json())
+
+    def test_addresses_disappear_once_the_offer_is_gone(self):
+        offer = self.create_offer()
+        DeliveryOffer.objects.filter(pk=offer.pk).update(status=DeliveryOffer.Status.REJECTED, responded_at=self.now)
+        result = self.get(self.detail_url(offer.pk)).json()["offer"]
+        self.assertEqual((result["status"], result["pickup"], result["dropoff"]), ("REJECTED", None, None))
 
     def test_rider_cannot_read_other_riders_offers_or_select_rider_with_query_parameter(self):
         other_offer = self.create_offer(rider=self.other)

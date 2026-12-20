@@ -100,8 +100,10 @@ class OrderAPITests(TestCase):
             self.assertEqual(payload["status"], Delivery.Status.ASSIGNED)
             self.assertEqual(payload["assigned_rider_id"], rider.pk)
             self.assertTrue(payload["assigned_at"])
-            self.assertNotIn("assigned_rider", payload)
-            self.assertNotIn("email", payload)
+            # Enough to recognise the rider at the door, and nothing else about their account.
+            self.assertEqual(payload["assigned_rider"], {
+                "id": rider.pk, "name": self.rider.username, "vehicle_type": rider.vehicle_type,
+            })
         self.assertEqual([item["new_status"] for item in detail["status_history"]], ["PLACED", "ASSIGNED"])
         self.assertEqual(get_api(self.client, detail_url, self.login(self.other)).status_code, 404)
 

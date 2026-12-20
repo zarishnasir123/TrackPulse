@@ -1,6 +1,13 @@
+from functools import partial
+
+from django.db import transaction
+
 from accounts.models import RiderProfile, User
+from events.event_types import EventType
+from live.broadcast import broadcast_notifications, broadcast_operations_change
 
 from .models import Notification
+from .selectors import serialize_notification
 
 
 def notify_order_created(event):
@@ -41,3 +48,12 @@ def _notify(recipient_ids, event, title, message):
         )
         for recipient_id in recipient_ids
     )
+    transaction.on_commit(partial(_push, event), robust=True)
+
+
+def _push(event):
+    """Show the saved notifications on the pages that are open right now. The others find them later."""
+    saved = Notification.objects.filter(event_id=event.event_id).select_related("order__delivery")
+    broadcast_notifications([(item.recipient_id, serialize_notification(item)) for item in saved])
+    if event.event_type in (EventType.ASSIGNMENT_OFFERED, EventType.DISPATCH_ESCALATED):
+        broadcast_operations_change("dispatch", event.payload["order_id"])

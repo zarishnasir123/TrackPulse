@@ -10,7 +10,7 @@ from .models import DeliveryOffer, DispatchJob, RiderReservation
 def rider_offers(rider_id, *, now, active_only=False):
     offers = (
         DeliveryOffer.objects.filter(reservation__rider_id=rider_id)
-        .select_related("reservation__dispatch_job__delivery")
+        .select_related("reservation__dispatch_job__delivery__order")
         .order_by("-offered_at", "-pk")
     )
     actionable = Q(
@@ -38,9 +38,14 @@ def serialize_offer(offer, *, now):
         deadline = min(offer.expires_at, offer.reservation.expires_at)
         remaining_seconds = ceil((deadline - now).total_seconds())
 
+    # Once the offer is gone, the addresses of somebody else's delivery are none of the rider's business.
+    shows_places = remaining_seconds > 0 or offer.status == DeliveryOffer.Status.ACCEPTED
     return {
         "id": str(offer.pk),
         "delivery_id": delivery.pk,
+        "order_id": delivery.order_id,
+        "pickup": _place(delivery.order, "pickup") if shows_places else None,
+        "dropoff": _place(delivery.order, "dropoff") if shows_places else None,
         "delivery_status": delivery.status,
         "status": offer.status,
         "pickup_distance_km": offer.pickup_distance_km,
@@ -48,4 +53,12 @@ def serialize_offer(offer, *, now):
         "offered_at": offer.offered_at,
         "expires_at": offer.expires_at,
         "remaining_seconds": remaining_seconds,
+    }
+
+
+def _place(order, name):
+    return {
+        "address": getattr(order, f"{name}_address"),
+        "latitude": format(getattr(order, f"{name}_latitude"), ".6f"),
+        "longitude": format(getattr(order, f"{name}_longitude"), ".6f"),
     }

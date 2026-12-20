@@ -2,6 +2,7 @@
 from django.db.models import Q
 
 from accounts.models import RiderProfile, User
+from notifications.selectors import unread_count
 from orders.lifecycle import ACTIVE_DELIVERY_STATUSES, FINISHED_DELIVERY_STATUSES
 from orders.models import Delivery
 from tracking.location_store import latest_positions
@@ -26,24 +27,34 @@ def delivery_snapshot(customer, delivery_id):
 
 def fleet_snapshot():
     """Return every rider who is online or carries a delivery, with their last known position."""
-    deliveries = dict(
-        Delivery.objects.filter(status__in=ACTIVE_DELIVERY_STATUSES).values_list("assigned_rider_id", "pk")
-    )
+    deliveries = {
+        delivery.assigned_rider_id: delivery
+        for delivery in Delivery.objects.filter(status__in=ACTIVE_DELIVERY_STATUSES)
+    }
     riders = RiderProfile.objects.filter(
         Q(is_online=True) | Q(pk__in=deliveries), user__is_active=True, user__role=User.Role.RIDER,
-    ).order_by("pk").values("pk", "user__username", "is_online", "availability_status")
+    ).order_by("pk").values("pk", "user__username", "vehicle_type", "is_online", "availability_status")
     positions = latest_positions(rider["pk"] for rider in riders)
-    return {"type": "fleet.snapshot", "riders": [
-        {
+
+    def describe(rider):
+        delivery = deliveries.get(rider["pk"])
+        return {
             "rider_id": rider["pk"],
             "username": rider["user__username"],
+            "vehicle_type": rider["vehicle_type"],
             "is_online": rider["is_online"],
             "availability_status": rider["availability_status"],
-            "delivery_id": deliveries.get(rider["pk"]),
+            "delivery_id": delivery.pk if delivery else None,
+            "order_id": delivery.order_id if delivery else None,
+            "delivery_status": delivery.status if delivery else None,
             "location": _location(positions.get(rider["pk"])),
         }
-        for rider in riders
-    ]}
+
+    return {"type": "fleet.snapshot", "riders": [describe(rider) for rider in riders]}
+
+
+def updates_snapshot(user):
+    return {"type": "updates.snapshot", "unread_count": unread_count(user)}
 
 
 def position_fields(position):

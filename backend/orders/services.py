@@ -7,7 +7,7 @@ from events.services import save_to_outbox
 from .delivery_exceptions import DeliveryConflict, cancel_customer_delivery
 from .delivery_transitions import append_delivery_history
 from .models import Delivery, DeliveryStatusHistory, Order
-from .selectors import orders_with_delivery
+from .selectors import STATUS_GROUPS, orders_with_delivery, search_orders
 
 
 class OrderNotCancellable(Exception):
@@ -27,10 +27,14 @@ def create_order(customer, data):
     return order
 
 
-def get_customer_orders(customer, *, status=None):
+def get_customer_orders(customer, *, status="", group="", search=""):
     orders = orders_with_delivery().filter(customer=customer)
     if status:
-        return orders.filter(delivery__status=status)
+        orders = orders.filter(delivery__status=status)
+    if group:
+        orders = orders.filter(delivery__status__in=STATUS_GROUPS[group])
+    if search:
+        orders = search_orders(orders, search)
     return orders
 
 

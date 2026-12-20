@@ -14,11 +14,16 @@ class Notification(models.Model):
     # When the business event happened. The consumer may have been behind.
     occurred_at = models.DateTimeField()
     created_at = models.DateTimeField(auto_now_add=True)
+    read_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ("-occurred_at", "-pk")
         indexes = [
             models.Index(fields=("recipient", "-occurred_at", "-id"), name="notification_recent_idx"),
+            # Every page shows the number of unread notifications, so counting them must stay cheap.
+            models.Index(
+                fields=("recipient",), condition=models.Q(read_at__isnull=True), name="notification_unread_idx",
+            ),
         ]
         constraints = [
             models.UniqueConstraint(fields=("recipient", "event_id"), name="unique_notification_per_event"),

@@ -26,3 +26,5 @@ class OrderForm(forms.Form):
 
 class OrderFilterForm(forms.Form):
     status = forms.ChoiceField(choices=Delivery.Status.choices, required=False)
+    group = forms.ChoiceField(choices=(("active", "Active"), ("finished", "Finished")), required=False)
+    search = forms.CharField(max_length=100, required=False)

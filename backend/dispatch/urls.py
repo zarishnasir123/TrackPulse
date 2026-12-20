@@ -7,6 +7,8 @@ app_name = "dispatch"
 
 urlpatterns = [
     path("orders/", views.orders, name="orders"),
+    path("orders/<int:order_id>/", views.order_detail, name="order-detail"),
+    path("activity/", views.delivery_activity, name="activity"),
     path("riders/", views.riders, name="riders"),
     path("deliveries/<int:delivery_id>/candidates/", views.delivery_candidates, name="delivery-candidates"),
     path("routes/preview/", views.route_preview, name="route-preview"),

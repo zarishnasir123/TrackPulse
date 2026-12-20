@@ -5,7 +5,7 @@ from django.conf import settings
 from django.db import transaction
 
 from events.idempotency import Outcome
-from live.broadcast import broadcast_delivery_change, broadcast_position
+from live.broadcast import broadcast_delivery_change, broadcast_operations_change, broadcast_position
 from orders.lifecycle import DeliveryStatus
 
 from .location_store import mark_persisted, save_if_newer
@@ -68,4 +68,9 @@ def _apply_status(event, status, **changes):
     tracking, created = DeliveryTracking.objects.get_or_create(order_id=event.payload["order_id"], defaults=changes)
     if not created:
         DeliveryTracking.objects.filter(pk=tracking.pk, status_changed_at__lt=event.occurred_at).update(**changes)
-    transaction.on_commit(partial(broadcast_delivery_change, event.payload["order_id"]), robust=True)
+    transaction.on_commit(partial(_show_change, event.payload["order_id"]), robust=True)
+
+
+def _show_change(order_id):
+    broadcast_delivery_change(order_id)
+    broadcast_operations_change("delivery", order_id)

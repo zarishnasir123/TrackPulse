@@ -112,7 +112,7 @@ def list_exceptions(request):
         return error
 
     status = filters["status"] or DeliveryException.Status.OPEN
-    exceptions = DeliveryException.objects.all()
+    exceptions = DeliveryException.objects.select_related("delivery", "reported_by")
     if status != "ALL":
         exceptions = exceptions.filter(resolution_status=status)
     return paginate(request, exceptions, serialize_delivery_exception)

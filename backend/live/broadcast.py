@@ -18,10 +18,15 @@ from .snapshots import position_fields
 logger = logging.getLogger(__name__)
 
 FLEET_GROUP = "fleet.dispatchers"
+OPERATIONS_GROUP = "operations.dispatchers"
 
 
 def delivery_group(delivery_id):
     return f"delivery.{delivery_id}"
+
+
+def user_group(user_id):
+    return f"user.{user_id}"
 
 
 def broadcast_position(position):
@@ -51,7 +56,30 @@ def broadcast_delivery_change(order_id):
     """Ask the connections of a delivery to read its state again."""
     delivery_id = Delivery.objects.filter(order_id=order_id).values_list("pk", flat=True).first()
     if delivery_id is not None:
-        _send([delivery_group(delivery_id)], {"type": "delivery.changed"})
+        _send([delivery_group(delivery_id)], {"type": "state.changed"})
+
+
+def broadcast_notifications(notifications):
+    """Send each saved notification to the open pages of its recipient."""
+    for recipient_id, notification in notifications:
+        _send([user_group(recipient_id)], {"type": "notification.created", "update": {
+            "type": "notification.created", "notification": notification,
+        }})
+
+
+def broadcast_unread_change(user_id):
+    """Let the user's other tabs and devices count the unread notifications again."""
+    _send([user_group(user_id)], {"type": "state.changed"})
+
+
+def broadcast_operations_change(topic, order_id=None):
+    """Tell the dispatchers' pages that some of their numbers are out of date.
+
+    Only the hint travels this way. The pages then ask the API, so nothing depends on this message.
+    """
+    _send([OPERATIONS_GROUP], {"type": "operations.changed", "update": {
+        "type": "operations.changed", "topic": topic, "order_id": order_id,
+    }})
 
 
 def _send(groups, message):

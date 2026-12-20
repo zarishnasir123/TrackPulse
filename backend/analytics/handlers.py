@@ -1,5 +1,10 @@
+from functools import partial
+
+from django.db import transaction
 from django.db.models import F
 from django.utils import timezone
+
+from live.broadcast import broadcast_operations_change
 
 from .models import DailyAnalytics
 
@@ -28,3 +33,4 @@ def _increment(field, event):
     date = timezone.localdate(event.occurred_at)
     DailyAnalytics.objects.get_or_create(date=date)
     DailyAnalytics.objects.filter(date=date).update(**{field: F(field) + 1})
+    transaction.on_commit(partial(broadcast_operations_change, "analytics", event.payload["order_id"]), robust=True)

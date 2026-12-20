@@ -347,7 +347,9 @@ class DeliveryLifecycleEndToEndTests(DeliveryScenario, TestCase):
         repeated_report = self.report(delivery, "RIDER_BREAKDOWN")
         self.assertEqual(repeated_report.status_code, 201)
         self.assertEqual(repeated_report.json()["exception"]["id"], exception_id)
-        self.assertEqual(self.get("dispatcher", EXCEPTION_LIST_URL).json()["results"][0]["id"], exception_id)
+        listed = self.get("dispatcher", EXCEPTION_LIST_URL).json()["results"][0]
+        self.assertEqual((listed["id"], listed["order_id"]), (exception_id, delivery.order_id))
+        self.assertEqual(listed["reported_by_name"], self.rider.user.username)
         self.assert_error(self.resolve(exception_id, "REDISPATCH", role="rider"), 403)
         self.assertEqual(self.resolve(exception_id, "REDISPATCH").status_code, 200)
         self.assertEqual(self.resolve(exception_id, "REDISPATCH").status_code, 200)

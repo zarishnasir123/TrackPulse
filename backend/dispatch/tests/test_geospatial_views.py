@@ -70,7 +70,7 @@ class GeospatialDispatchTests(TestCase):
                 self.assertEqual(client.get(candidates).status_code, 403)
                 self.assertEqual(self.preview(client).status_code, 403)
 
-    @patch("dispatch.views.RoutingService")
+    @patch("tracking.route_views.RoutingService")
     def test_preview_returns_route_and_requires_csrf(self, service):
         client = self.client_for(self.dispatcher)
         incomplete = client.post(reverse("dispatch:route-preview"), COORDINATES, content_type="application/json")
@@ -83,14 +83,14 @@ class GeospatialDispatchTests(TestCase):
         self.assertEqual(response.json(), ROUTE)
         service.return_value.route.assert_called_once_with((32.1877, 74.1945), (32.191, 74.198))
 
-    @patch("dispatch.views.RoutingService")
+    @patch("tracking.route_views.RoutingService")
     def test_preview_rejects_invalid_coordinates_before_routing(self, service):
         response = self.preview(self.client_for(self.dispatcher), {**COORDINATES, "origin_latitude": 91})
         self.assertEqual(response.status_code, 400)
         self.assertIn("origin_latitude", response.json()["error"]["fields"])
         service.assert_not_called()
 
-    @patch("dispatch.views.RoutingService")
+    @patch("tracking.route_views.RoutingService")
     def test_preview_handles_routing_failures(self, service):
         client = self.client_for(self.dispatcher)
         for exception, status, code in (

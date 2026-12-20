@@ -85,6 +85,7 @@ def serialize_job(job):
     return {
         "id": job.pk,
         "delivery_id": job.delivery_id,
+        "order_id": job.delivery.order_id,
         "delivery_status": job.delivery.status,
         "status": job.status,
         "mode": job.mode,
@@ -111,7 +112,13 @@ def serialize_job_detail(job):
     last_intervention = job.interventions.values(
         "dispatch_job_id", "actor_id", "action", "previous_status", "new_status", "reason", "created_at"
     ).first()
-    return {"job": data, "last_intervention": last_intervention, "latest_offer": job.latest_offer}
+    offers = _offers_for_job(job.pk).values(
+        "id", "status", "offered_at", "expires_at", "responded_at", "rejection_reason",
+        rider_id=F("reservation__rider_id"), rider_name=F("reservation__rider__user__username"),
+    )
+    return {
+        "job": data, "last_intervention": last_intervention, "latest_offer": job.latest_offer, "offers": list(offers),
+    }
 
 
 def serialize_attempt(attempt):

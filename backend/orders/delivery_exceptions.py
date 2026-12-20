@@ -164,7 +164,9 @@ def serialize_delivery_exception(exception):
     return {
         "id": exception.pk,
         "delivery_id": exception.delivery_id,
+        "order_id": exception.delivery.order_id,
         "reported_by_id": exception.reported_by_id,
+        "reported_by_name": exception.reported_by.username,
         "reason_code": exception.reason_code,
         "description": exception.description,
         "status_at_report": exception.status_at_report,

@@ -22,7 +22,8 @@
         "POST riders/me/go-offline/", submitLocation,
         "POST dispatch/routes/preview/"
     ]);
-    const liveTicket = /^live\/(?:fleet|deliveries\/[0-9]+)\/ticket\/$/;
+    const signedInRead = /^(?:notifications\/(?:unread-count\/)?|analytics\/(?:overview|daily|riders|activity)\/|orders\/summary\/|riders\/me\/performance\/|dispatch\/(?:activity|orders\/[0-9]+)\/)$/;
+    const signedInWrite = /^(?:live\/(?:fleet|updates|deliveries\/[0-9]+)\/ticket|notifications\/(?:read-all|[0-9]+\/read)|routes\/preview)\/$/;
     const riderOffer = /^riders\/offers\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\/(?:(accept|reject)\/)?$/;
     const riderDeliveryRead = /^rider\/deliveries\/[0-9]+\/(?:history\/)?$/;
     const riderDeliveryWrite = /^rider\/deliveries\/[0-9]+\/(?:start-pickup|arrive-pickup|confirm-pickup|start-transit|arrive-dropoff|complete|report-exception|start-return|confirm-return)\/$/;
@@ -134,14 +135,15 @@
             const readsCandidates = method === "GET" && deliveryCandidates.test(route);
             const readsDispatchJob = method === "GET" && dispatchJob.test(route);
             const retriesDispatch = method === "POST" && dispatchRetry.test(route);
-            const requestsLiveTicket = method === "POST" && liveTicket.test(route);
+            const readsSignedIn = method === "GET" && signedInRead.test(route);
+            const writesSignedIn = method === "POST" && signedInWrite.test(route);
             const needsBearer = bearerOperations.has(operation) || revokesSession || cancelsOrder ||
                 readsOrder || readsRiderOffer || respondsToOffer || readsRiderDelivery ||
                 executesRiderDelivery || updatesCustomerDelivery || readsCandidates || readsDispatchJob ||
-                retriesDispatch || resolvesException || requestsLiveTicket;
+                retriesDispatch || resolvesException || readsSignedIn || writesSignedIn;
             const needsCsrf = csrfOperations.has(operation) || revokesSession || cancelsOrder ||
                 respondsToOffer || executesRiderDelivery || updatesCustomerDelivery || retriesDispatch ||
-                resolvesException || requestsLiveTicket;
+                resolvesException || writesSignedIn;
             request.credentials = needsCsrf || operation === "GET auth/csrf/" ? "same-origin" : "omit";
             if (!needsBearer) {
                 setHeader(request, "Authorization");

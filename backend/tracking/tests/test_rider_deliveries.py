@@ -19,7 +19,8 @@ from tracking.services import report_rider_location
 
 
 DELIVERY_FIELDS = {
-    "id", "order_id", "status", "pickup_address", "dropoff_address", "delivery_instructions",
+    "id", "order_id", "status", "pickup_address", "pickup_latitude", "pickup_longitude",
+    "dropoff_address", "dropoff_latitude", "dropoff_longitude", "delivery_instructions",
     "available_actions", "created_at", "assigned_at", "picked_up_at", "delivered_at", "cancelled_at", "returned_at",
 }
 HISTORY_FIELDS = {"event_id", "previous_status", "new_status", "source", "created_at"}

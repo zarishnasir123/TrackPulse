@@ -6,7 +6,9 @@ from django.views.decorators.http import require_safe
 
 from accounts.models import User
 from accounts.permissions import require_roles
-from core.api import api_methods, error_response, form_data, validation_error
+from analytics.forms import PeriodForm
+from analytics.selectors import rider_days, rider_performance
+from core.api import api_methods, error_response, form_data, validate_form, validation_error
 from events.producer import PublishError
 from orders.models import DeliveryException
 
@@ -60,6 +62,20 @@ def rider_location(request):
         )
     # 202: Kafka has the reading, and the tracking consumer will store it in a moment.
     return JsonResponse({"location": serialize_location(position)}, status=202)
+
+
+@api_methods("GET")
+@require_roles(User.Role.RIDER)
+def own_performance(request):
+    period, error = validate_form(PeriodForm(request.GET))
+    if error is not None:
+        return error
+    rider = services.get_rider_profile(request.user)
+    return JsonResponse({
+        **period,
+        "performance": rider_performance(**period, rider_id=rider.pk)[0],
+        "days": rider_days(**period, rider_id=rider.pk),
+    })
 
 
 @never_cache

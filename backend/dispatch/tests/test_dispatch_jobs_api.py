@@ -10,7 +10,7 @@ from accounts.services import start_session
 from dispatch.models import DeliveryOffer, DispatchAttempt, DispatchJob, RiderReservation
 from dispatch.selectors import dispatch_jobs, serialize_job
 from orders.models import Delivery
-from orders.services import create_order
+from orders.services import cancel_order, create_order
 
 
 TEST_PASSWORD = "Dispatch-API-example-81!"
@@ -98,6 +98,14 @@ class DispatchJobApiTests(TestCase):
         escalated = client.get(reverse("dispatch:escalated")).json()
         self.assertEqual(filtered, escalated)
         self.assertEqual([job["id"] for job in escalated["results"]], [self.job.pk])
+
+        def listed(**filters):
+            return [job["id"] for job in client.get(reverse("dispatch:jobs"), filters).json()["results"]]
+
+        self.assertEqual(listed(order_id=pending.delivery.order_id), [pending.pk])
+        self.assertEqual(listed(group="open"), [pending.pk, self.job.pk])
+        cancel_order(self.customer, pending.delivery.order_id)
+        self.assertEqual(listed(group="open"), [self.job.pk])
 
         invalid = client.get(reverse("dispatch:jobs"), {"status": "UNKNOWN"})
         self.assertEqual(invalid.status_code, 400)

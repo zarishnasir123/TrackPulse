@@ -12,7 +12,7 @@ from core.api import api_methods, error_response, form_data, paginate
 from .delivery_verification import VerificationError, generate_delivery_verification
 from .forms import OrderFilterForm, OrderForm
 from .models import Delivery, Order
-from .selectors import serialize_order
+from .selectors import count_orders, serialize_order
 from .services import OrderNotCancellable, cancel_order, create_order, get_customer_orders, get_order_details
 
 
@@ -38,8 +38,13 @@ def orders(request):
             status=400,
             fields={field: list(errors) for field, errors in filters.errors.items()},
         )
-    customer_orders = get_customer_orders(request.user, status=filters.cleaned_data["status"])
-    return paginate(request, customer_orders, serialize_order)
+    return paginate(request, get_customer_orders(request.user, **filters.cleaned_data), serialize_order)
+
+
+@api_methods("GET")
+@require_roles(User.Role.CUSTOMER)
+def order_summary(request):
+    return JsonResponse(count_orders(request.user))
 
 
 @api_methods("GET")

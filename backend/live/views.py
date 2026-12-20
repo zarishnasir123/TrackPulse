@@ -3,7 +3,7 @@ from django.conf import settings
 from django.http import JsonResponse
 
 from accounts.models import User
-from accounts.permissions import require_roles
+from accounts.permissions import require_auth, require_roles
 from core.api import api_methods, error_response, form_data
 from core.redis_client import RedisUnavailable
 
@@ -33,6 +33,16 @@ def fleet_ticket(request):
     if error is not None:
         return error
     return _ticket_response(request, "/ws/fleet/")
+
+
+@api_methods("POST")
+@require_auth
+def updates_ticket(request):
+    """For the connection that every signed-in page keeps open for notifications."""
+    _, error = form_data(request, forms.Form, allow_empty=True)
+    if error is not None:
+        return error
+    return _ticket_response(request, "/ws/updates/")
 
 
 def _ticket_response(request, path):
