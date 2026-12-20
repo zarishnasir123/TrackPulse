@@ -47,7 +47,7 @@ class FailedEventRetryTests(TestCase):
 
     def test_reason_is_required(self):
         self.client.force_login(self.admin)
-        self.assertContains(self.retry("   ", self.failed), "Enter a reason before retrying.")
+        self.assertContains(self.retry("   ", self.failed), "Enter a reason first.")
         with self.assertRaisesMessage(ValueError, "reason is required"):
             retry_failed_events([self.failed.pk], actor=self.admin, reason=" ")
         self.assertEqual(self.failed_status(), "FAILED")

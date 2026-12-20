@@ -16,11 +16,25 @@ class PayloadSchema:
     fields: dict[str, type]
 
 
+DELIVERY_FIELDS = {"delivery_id": int, "order_id": int, "customer_id": int, "rider_id": int}
+
 # Only the listed fields are accepted, so a password, token or OTP cannot slip into an event.
 # Raise the version when a change to the fields would break existing consumers.
 PAYLOAD_SCHEMAS = {
     EventType.ORDER_CREATED: PayloadSchema(version=1, fields={"order_id": int, "customer_id": int}),
     EventType.ORDER_CANCELLED: PayloadSchema(version=1, fields={"order_id": int, "customer_id": int}),
+    EventType.ASSIGNMENT_OFFERED: PayloadSchema(
+        version=1, fields={"offer_id": str, "delivery_id": int, "order_id": int, "rider_id": int},
+    ),
+    EventType.DISPATCH_ESCALATED: PayloadSchema(
+        version=1, fields={"dispatch_job_id": int, "delivery_id": int, "order_id": int, "reason": str},
+    ),
+    EventType.DELIVERY_ASSIGNED: PayloadSchema(version=1, fields=DELIVERY_FIELDS),
+    EventType.DELIVERY_PICKED_UP: PayloadSchema(version=1, fields=DELIVERY_FIELDS),
+    EventType.DELIVERY_DELIVERED: PayloadSchema(version=1, fields=DELIVERY_FIELDS),
+    EventType.RIDER_LOCATION_UPDATED: PayloadSchema(
+        version=1, fields={"rider_id": int, "latitude": float, "longitude": float},
+    ),
 }
 
 

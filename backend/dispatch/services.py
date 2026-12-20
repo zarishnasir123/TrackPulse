@@ -7,6 +7,8 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from events.factory import build_dispatch_escalated_event
+from events.services import save_to_outbox
 from orders.models import Delivery, DeliveryAssignmentHistory
 
 from .models import DeliveryOffer, DispatchAttempt, DispatchIntervention, DispatchJob, RiderReservation
@@ -63,6 +65,7 @@ def cancel_locked_job(job, *, now):
 
 def escalate_job(job, *, reason):
     set_job_state(job, DispatchJob.Status.ESCALATED)
+    save_to_outbox(build_dispatch_escalated_event(job, reason=reason))
     transaction.on_commit(
         partial(logger.info, "dispatch_job_escalated", extra={
             "dispatch_job_id": job.pk, "deadline_at": job.deadline_at, "conflict_code": reason,

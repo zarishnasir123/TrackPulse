@@ -8,6 +8,8 @@ from django.db.models import Q
 from django.utils import timezone
 
 from accounts.models import RiderProfile
+from events.factory import build_delivery_assigned_event
+from events.services import save_to_outbox
 from orders.delivery_transitions import append_delivery_history
 from orders.models import ACTIVE_DELIVERY_STATUSES, Delivery, DeliveryStatusHistory
 
@@ -171,6 +173,7 @@ def _accept_locked_offer(resources, now):
     offer.save(update_fields=("status", "responded_at"))
     delivery.assignment_history.create(rider=rider, dispatch_job=job, assigned_at=now)
     set_job_state(job, DispatchJob.Status.ASSIGNED)
+    save_to_outbox(build_delivery_assigned_event(delivery))
     _log_transition("delivery_offer_accepted", resources)
     return offer
 

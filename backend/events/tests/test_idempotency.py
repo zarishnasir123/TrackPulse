@@ -92,7 +92,7 @@ class ConsumerRestartTests(TestCase):
     def consume(self, *messages, commit=None):
         client = Mock(**{"poll.side_effect": messages, "commit.side_effect": commit})
         with patch("events.consumer.Consumer", return_value=client):
-            consumer = EventConsumer(group())
+            consumer = EventConsumer(group(), Mock(requested=False))
         for _ in messages:
             consumer.process_next()
         return [call.kwargs["message"].offset() for call in client.commit.call_args_list]

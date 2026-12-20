@@ -30,9 +30,10 @@ def order_event(order_id=101):
     )
 
 
-def as_message(value, *, error=None, offset=7):
+def as_message(value, *, error=None, offset=7, key=None):
     return Mock(**{
-        "value.return_value": value, "error.return_value": error, "topic.return_value": "order-events",
+        "value.return_value": value, "key.return_value": key, "error.return_value": error,
+        "topic.return_value": "order-events",
         "partition.return_value": 1, "offset.return_value": offset,
     })
 
@@ -80,7 +81,7 @@ class ProcessNextTests(SimpleTestCase):
         self.group = ConsumerGroup(
             "test-group", ("KAFKA_ORDER_TOPIC",), {EventType.ORDER_CREATED: lambda event: self.calls.append(event)},
         )
-        self.consumer = EventConsumer(self.group)
+        self.consumer = EventConsumer(self.group, Mock(requested=False))
 
     def process(self, message):
         self.client.poll.return_value = message
@@ -175,7 +176,7 @@ class ConsumerGroupTests(SimpleTestCase):
     def join(self, group_id, handler):
         brokers = self.producer._producer.list_topics(timeout=5).brokers.values()
         consumer = EventConsumer(
-            ConsumerGroup(group_id, ("KAFKA_ORDER_TOPIC",), {EventType.ORDER_CREATED: handler}),
+            ConsumerGroup(group_id, ("KAFKA_ORDER_TOPIC",), {EventType.ORDER_CREATED: handler}), Mock(requested=False),
             {"bootstrap.servers": ",".join(f"{broker.host}:{broker.port}" for broker in brokers), **QUIET},
         )
         self.consumers.append(consumer)
@@ -251,22 +252,28 @@ class ConsumerCommandTests(SimpleTestCase):
             self.run_command(consumer)
         consumer.close.assert_called_once_with()
 
-    def test_group_without_handlers_never_joins_kafka(self):
-        for group in CONSUMER_GROUPS.values():
-            if not group.handlers:
-                with self.subTest(group.group_id), self.assertRaisesMessage(CommandError, "has no handlers yet"):
-                    self.run_command(Mock(side_effect=AssertionError), group.group_id)
-
-    def test_configured_groups_read_the_planned_topics(self):
+    def test_configured_groups_follow_the_plan(self):
         order, dispatch, delivery, location = (
             settings.KAFKA_ORDER_TOPIC, settings.KAFKA_DISPATCH_TOPIC,
             settings.KAFKA_DELIVERY_TOPIC, settings.KAFKA_LOCATION_TOPIC,
         )
-        self.assertEqual({group_id: group.topics for group_id, group in CONSUMER_GROUPS.items()}, {
-            "trackpulse-debug-v1": [order],
-            "trackpulse-notifications-v1": [order, dispatch, delivery],
-            "trackpulse-analytics-v1": [order, delivery],
-            "trackpulse-tracking-v1": [order, delivery, location],
+        plan = {
+            "trackpulse-notifications-v1": ([order, dispatch, delivery], "notifications-dlq", {
+                "order.created", "assignment.offered", "dispatch.escalated",
+                "delivery.assigned", "delivery.picked_up", "delivery.delivered",
+            }),
+            "trackpulse-analytics-v1": ([order, delivery], "analytics-dlq", {
+                "order.created", "order.cancelled", "delivery.assigned", "delivery.delivered",
+            }),
+            "trackpulse-tracking-v1": ([order, delivery, location], "tracking-dlq", {
+                "order.created", "order.cancelled", "delivery.assigned", "delivery.picked_up", "delivery.delivered",
+                "rider.location.updated",
+            }),
+            "trackpulse-debug-v1": ([order], None, {"order.created", "order.cancelled"}),
+        }
+        self.assertEqual(plan, {
+            group_id: (group.topics, group.dlq_topic, {str(event_type) for event_type in group.handlers})
+            for group_id, group in CONSUMER_GROUPS.items()
         })
 
 

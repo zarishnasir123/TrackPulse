@@ -315,3 +315,19 @@ if (
     raise ImproperlyConfigured("Kafka publishing settings are out of range.")
 if KAFKA_PUBLISH_LEASE_SECONDS < 2 * KAFKA_PUBLISH_TIMEOUT_SECONDS:
     raise ImproperlyConfigured("KAFKA_PUBLISH_LEASE_SECONDS must be at least twice KAFKA_PUBLISH_TIMEOUT_SECONDS.")
+
+# Messages that a consumer group could not handle go to the group's own topic.
+KAFKA_NOTIFICATIONS_DLQ_TOPIC = os.getenv("KAFKA_NOTIFICATIONS_DLQ_TOPIC", "notifications-dlq")
+KAFKA_ANALYTICS_DLQ_TOPIC = os.getenv("KAFKA_ANALYTICS_DLQ_TOPIC", "analytics-dlq")
+KAFKA_TRACKING_DLQ_TOPIC = os.getenv("KAFKA_TRACKING_DLQ_TOPIC", "tracking-dlq")
+
+# Waiting times between attempts. Two waits mean three attempts, then the message is given up.
+# A waiting consumer does not poll, and Kafka removes it from the group after five minutes.
+try:
+    KAFKA_CONSUMER_RETRY_SECONDS = tuple(
+        int(value.strip()) for value in os.getenv("KAFKA_CONSUMER_RETRY_SECONDS", "5,10").split(",")
+    )
+except ValueError as exc:
+    raise ImproperlyConfigured("KAFKA_CONSUMER_RETRY_SECONDS must be a list of whole numbers.") from exc
+if min(KAFKA_CONSUMER_RETRY_SECONDS) <= 0 or sum(KAFKA_CONSUMER_RETRY_SECONDS) > 120:
+    raise ImproperlyConfigured("KAFKA_CONSUMER_RETRY_SECONDS must be positive and add up to at most 120 seconds.")

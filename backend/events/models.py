@@ -124,3 +124,67 @@ class ProcessedEvent(models.Model):
 
     def __str__(self):
         return f"{self.event_id} in {self.consumer_group}"
+
+
+class ConsumerFailure(models.Model):
+    """A message that a consumer group could not handle, with everything needed to try it again."""
+
+    class Status(models.TextChoices):
+        RETRYING = "RETRYING", "Retrying"
+        RECOVERED = "RECOVERED", "Recovered"
+        DEAD_LETTERED = "DEAD_LETTERED", "Dead lettered"
+        REPLAYED = "REPLAYED", "Replayed"
+
+    consumer_group = models.CharField(max_length=100)
+    topic = models.CharField(max_length=249)
+    partition = models.PositiveIntegerField()
+    offset = models.PositiveBigIntegerField()
+    message_key = models.TextField(blank=True)
+    # Exactly what Kafka delivered, because it may not even be a valid event.
+    message = models.TextField(blank=True)
+    event_id = models.UUIDField(null=True, blank=True)
+    event_type = models.CharField(max_length=50, blank=True)
+
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.RETRYING)
+    attempt_count = models.PositiveIntegerField(default=0)
+    next_retry_at = models.DateTimeField(default=timezone.now)
+    last_error = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    replayed_at = models.DateTimeField(null=True, blank=True)
+    replayed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="replayed_failures",
+    )
+    replay_reason = models.CharField(max_length=500, blank=True)
+
+    class Meta:
+        ordering = ("-updated_at", "-pk")
+        constraints = [
+            # One row per message and group, so attempts survive a restart of the consumer.
+            models.UniqueConstraint(
+                fields=("consumer_group", "topic", "partition", "offset"), name="unique_failure_per_message",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(status__in=("RETRYING", "RECOVERED", "DEAD_LETTERED", "REPLAYED")),
+                name="consumer_failure_status_valid",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(status="REPLAYED", replayed_at__isnull=False, replayed_by__isnull=False)
+                    & ~models.Q(replay_reason="")
+                ) | (
+                    ~models.Q(status="REPLAYED")
+                    & models.Q(replayed_at__isnull=True, replayed_by__isnull=True, replay_reason="")
+                ),
+                name="consumer_failure_replay_matches",
+            ),
+        ]
+
+    def __str__(self):
+        return self.failure_id
+
+    @property
+    def failure_id(self):
+        """The same failure always has the same ID, even if it reaches the DLQ twice."""
+        return f"{self.consumer_group}/{self.topic}/{self.partition}/{self.offset}"

@@ -9,6 +9,7 @@ class Outcome(StrEnum):
     HANDLED = "event_handled"
     DUPLICATE = "event_duplicate"
     SKIPPED = "event_skipped"
+    DEAD_LETTERED = "event_dead_lettered"
 
 
 def process_once(group, event, *, topic, partition, offset):

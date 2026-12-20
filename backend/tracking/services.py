@@ -4,6 +4,8 @@ from django.db import transaction
 from django.utils import timezone
 
 from accounts.models import RiderProfile
+from events.factory import build_rider_location_updated_event
+from events.services import save_to_outbox
 
 from .models import LatestRiderLocation, RiderLocation
 
@@ -73,4 +75,5 @@ def record_rider_location(user, *, latitude, longitude, recorded_at, accuracy_me
     LatestRiderLocation.objects.update_or_create(rider=rider, defaults=position)
     rider.last_seen_at = now
     rider.save(update_fields=("last_seen_at", "updated_at"))
+    save_to_outbox(build_rider_location_updated_event(location))
     return location

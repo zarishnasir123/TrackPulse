@@ -14,19 +14,16 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         group = CONSUMER_GROUPS[options["group"]]
-        if not group.handlers:
-            raise CommandError(f"{group.group_id} has no handlers yet. Running it would mark its events as done.")
-
-        consumer = EventConsumer(group)
-        try:
-            with GracefulStop(self.stdout) as stop:
+        with GracefulStop(self.stdout) as stop:
+            consumer = EventConsumer(group, stop)
+            try:
                 self.stdout.write(f"Consumer started in group {group.group_id}.")
                 while not stop.requested:
                     close_old_connections()
                     consumer.process_next()
-        except EventProcessingError as exc:
-            raise CommandError(f"Stopped at {exc}. It is read again after a restart.") from exc
-        finally:
-            consumer.close()
-            close_old_connections()
+            except EventProcessingError as exc:
+                raise CommandError(f"Stopped at {exc}. It is read again after a restart.") from exc
+            finally:
+                consumer.close()
+                close_old_connections()
         self.stdout.write("Consumer stopped.")

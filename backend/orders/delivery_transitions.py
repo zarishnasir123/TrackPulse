@@ -3,6 +3,8 @@ from django.db import transaction
 from django.utils import timezone
 
 from accounts.models import RiderProfile, User
+from events.factory import build_delivery_delivered_event, build_delivery_picked_up_event
+from events.services import save_to_outbox
 
 from .lifecycle import ACTIVE_DELIVERY_STATUSES, EXECUTION_TARGET_STATUSES, validate_transition
 from .models import Delivery, DeliveryAssignmentHistory, DeliveryStatusHistory
@@ -90,9 +92,12 @@ def write_execution_transition(
         latitude=latitude, longitude=longitude, reason=reason, metadata=metadata,
     )
 
-    if new_status == Delivery.Status.DELIVERED:
+    if new_status == Delivery.Status.PICKED_UP:
+        save_to_outbox(build_delivery_picked_up_event(delivery))
+    elif new_status == Delivery.Status.DELIVERED:
         close_rider_assignment(delivery, rider, DeliveryAssignmentHistory.EndReason.COMPLETED, now=now)
         release_rider_capacity(rider)
+        save_to_outbox(build_delivery_delivered_event(delivery))
 
     return delivery
 

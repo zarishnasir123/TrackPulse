@@ -26,6 +26,17 @@ class ProvisioningAdminPermissions:
         return _is_provisioning_admin(request) and super().has_view_permission(request, obj)
 
 
+class ReadOnlyAdmin:
+    def has_add_permission(self, request, obj=None):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
 @admin.register(User)
 class CustomUserAdmin(ProvisioningAdminPermissions, UserAdmin):
     fieldsets = UserAdmin.fieldsets + (
@@ -72,17 +83,8 @@ class RiderProfileAdmin(ProvisioningAdminPermissions, admin.ModelAdmin):
 
 
 @admin.register(AuditLog)
-class AuditLogAdmin(ProvisioningAdminPermissions, admin.ModelAdmin):
+class AuditLogAdmin(ReadOnlyAdmin, ProvisioningAdminPermissions, admin.ModelAdmin):
     list_display = ("created_at", "actor", "action", "resource_type", "resource_id")
     list_filter = ("action", "resource_type")
     list_select_related = ("actor",)
     readonly_fields = list_display
-
-    def has_add_permission(self, request):
-        return False
-
-    def has_change_permission(self, request, obj=None):
-        return False
-
-    def has_delete_permission(self, request, obj=None):
-        return False

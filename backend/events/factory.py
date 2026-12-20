@@ -53,3 +53,73 @@ def build_order_cancelled_event(order):
         payload={"order_id": order.pk, "customer_id": order.customer_id},
         occurred_at=order.delivery.cancelled_at,
     )
+
+
+def build_assignment_offered_event(offer):
+    """Tell the world that a rider was asked. Offers belong to one delivery, so that is the aggregate."""
+    reservation = offer.reservation
+    delivery = reservation.dispatch_job.delivery
+    return build_event(
+        event_type=EventType.ASSIGNMENT_OFFERED,
+        aggregate_type=AggregateType.DELIVERY,
+        aggregate_id=delivery.pk,
+        payload={
+            "offer_id": str(offer.pk), "delivery_id": delivery.pk, "order_id": delivery.order_id,
+            "rider_id": reservation.rider_id,
+        },
+        occurred_at=offer.offered_at,
+    )
+
+
+def build_dispatch_escalated_event(job, *, reason):
+    """Report that automatic dispatch gave up and a dispatcher has to act."""
+    return build_event(
+        event_type=EventType.DISPATCH_ESCALATED,
+        aggregate_type=AggregateType.DELIVERY,
+        aggregate_id=job.delivery_id,
+        payload={
+            "dispatch_job_id": job.pk, "delivery_id": job.delivery_id, "order_id": job.delivery.order_id,
+            "reason": reason,
+        },
+    )
+
+
+def build_delivery_assigned_event(delivery):
+    return _build_delivery_event(EventType.DELIVERY_ASSIGNED, delivery, delivery.assigned_at)
+
+
+def build_delivery_picked_up_event(delivery):
+    return _build_delivery_event(EventType.DELIVERY_PICKED_UP, delivery, delivery.picked_up_at)
+
+
+def build_delivery_delivered_event(delivery):
+    return _build_delivery_event(EventType.DELIVERY_DELIVERED, delivery, delivery.delivered_at)
+
+
+def _build_delivery_event(event_type, delivery, occurred_at):
+    if occurred_at is None:
+        raise EventValidationError(f"The delivery has not reached '{event_type}' yet.")
+    return build_event(
+        event_type=event_type,
+        aggregate_type=AggregateType.DELIVERY,
+        aggregate_id=delivery.pk,
+        payload={
+            "delivery_id": delivery.pk, "order_id": delivery.order_id,
+            "customer_id": delivery.order.customer_id, "rider_id": delivery.assigned_rider_id,
+        },
+        occurred_at=occurred_at,
+    )
+
+
+def build_rider_location_updated_event(location):
+    """Use the GPS reading's own time, so consumers can tell an old position from a new one."""
+    return build_event(
+        event_type=EventType.RIDER_LOCATION_UPDATED,
+        aggregate_type=AggregateType.RIDER,
+        aggregate_id=location.rider_id,
+        payload={
+            "rider_id": location.rider_id,
+            "latitude": float(location.latitude), "longitude": float(location.longitude),
+        },
+        occurred_at=location.recorded_at,
+    )

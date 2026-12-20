@@ -4,6 +4,9 @@ from functools import partial
 from django.db import transaction
 from django.utils import timezone
 
+from events.factory import build_assignment_offered_event
+from events.services import save_to_outbox
+
 from .models import DeliveryOffer, DispatchJob
 from .reservation_service import ReservationConflict, reserve_rider, validate_worker_claim
 from .services import set_job_state
@@ -42,6 +45,7 @@ def create_dispatch_offer(
         expires_at=reservation.expires_at,
     )
     set_job_state(job, DispatchJob.Status.WAITING_FOR_RESPONSE)
+    save_to_outbox(build_assignment_offered_event(offer))
     transaction.on_commit(
         partial(logger.info, "delivery_offer_created", extra={
             "dispatch_job_id": job.pk,
