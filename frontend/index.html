@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="TrackPulse: real-time delivery and fleet tracking." />
+    <meta name="theme-color" content="#0f1b2d" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>TrackPulse</title>
+    <script>
+      // Before the first paint, so that a dark page never flashes white.
+      (function () {
+        var saved = localStorage.getItem("trackpulse-theme");
+        var dark = saved === "dark" || (saved !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.classList.toggle("dark", dark);
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

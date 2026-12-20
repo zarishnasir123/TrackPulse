@@ -1,0 +1,241 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "maplibre-gl/dist/maplibre-gl.css" layer(base);
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+    --radius: 0.5rem;
+
+    --background: #f5f7fa;
+    --foreground: #14213a;
+    --card: #ffffff;
+    --card-foreground: #14213a;
+    --popover: #ffffff;
+    --popover-foreground: #14213a;
+    --primary: #0a7783;
+    --primary-foreground: #ffffff;
+    --secondary: #e9edf3;
+    --secondary-foreground: #1f2d47;
+    --muted: #eef2f6;
+    --muted-foreground: #56637a;
+    --accent: #e2f1f3;
+    --accent-foreground: #0a4d56;
+    --destructive: #c22f2a;
+    --border: #dde3eb;
+    --input: #cbd4df;
+    --ring: #0a7783;
+
+    --success: #0f7a57;
+    --warning: #8f4f05;
+    --info: #1c57b0;
+    --danger: #b52a26;
+    /* Tinted backgrounds for badges and notices. The text colours above pass AA on them. */
+    --success-soft: #e3f2ed;
+    --warning-soft: #fbf0df;
+    --info-soft: #e6eefa;
+    --danger-soft: #fae8e7;
+    --neutral-soft: #e9edf3;
+
+    /* The two ends of a delivery on maps and in lists. */
+    --pickup: #1f3357;
+    --pickup-foreground: #ffffff;
+    --dropoff: #c8680a;
+
+    --sidebar: #101b2f;
+    --sidebar-foreground: #b9c5d6;
+    --sidebar-muted: #8494ad;
+    --sidebar-accent: #1d2d49;
+    --sidebar-accent-foreground: #ffffff;
+    --sidebar-primary: #3cc5c3;
+    --sidebar-border: #223250;
+
+    --shadow-color: 16 27 47;
+}
+
+.dark {
+    --background: #0b1322;
+    --foreground: #e6ebf3;
+    --card: #111c30;
+    --card-foreground: #e6ebf3;
+    --popover: #152239;
+    --popover-foreground: #e6ebf3;
+    --primary: #3cc5c3;
+    --primary-foreground: #04262a;
+    --secondary: #1c2a43;
+    --secondary-foreground: #e6ebf3;
+    --muted: #17243b;
+    --muted-foreground: #97a5bc;
+    --accent: #16323d;
+    --accent-foreground: #b0e9e8;
+    --destructive: #cc4741;
+    --border: #22314b;
+    --input: #2e3f5d;
+    --ring: #3cc5c3;
+
+    --success: #45cf9c;
+    --warning: #f0b64c;
+    --info: #7cb0ff;
+    --danger: #f47c75;
+    --success-soft: #12332f;
+    --warning-soft: #33291a;
+    --info-soft: #182c4d;
+    --danger-soft: #3a2029;
+    --neutral-soft: #1f2d47;
+
+    --pickup: #dbe4f2;
+    --pickup-foreground: #14213a;
+
+    --sidebar: #0a1120;
+    --sidebar-accent: #17253e;
+    --sidebar-border: #1a2840;
+
+    --shadow-color: 0 0 0;
+}
+
+@theme inline {
+    --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+    --font-display: "Manrope Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+    --color-card: var(--card);
+    --color-card-foreground: var(--card-foreground);
+    --color-popover: var(--popover);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-secondary: var(--secondary);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-accent: var(--accent);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-destructive: var(--destructive);
+    --color-border: var(--border);
+    --color-input: var(--input);
+    --color-ring: var(--ring);
+    --color-success: var(--success);
+    --color-success-soft: var(--success-soft);
+    --color-warning: var(--warning);
+    --color-warning-soft: var(--warning-soft);
+    --color-info: var(--info);
+    --color-info-soft: var(--info-soft);
+    --color-danger: var(--danger);
+    --color-danger-soft: var(--danger-soft);
+    --color-neutral-soft: var(--neutral-soft);
+    --color-pickup: var(--pickup);
+    --color-pickup-foreground: var(--pickup-foreground);
+    --color-dropoff: var(--dropoff);
+    --color-sidebar: var(--sidebar);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar-muted: var(--sidebar-muted);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-border: var(--sidebar-border);
+
+    --radius-sm: calc(var(--radius) - 3px);
+    --radius-md: calc(var(--radius) - 1px);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) + 4px);
+
+    --shadow-xs: 0 1px 1px rgb(var(--shadow-color) / 0.05);
+    --shadow-sm: 0 1px 2px rgb(var(--shadow-color) / 0.07);
+    --shadow-md: 0 2px 4px rgb(var(--shadow-color) / 0.05), 0 6px 16px rgb(var(--shadow-color) / 0.08);
+    --shadow-lg: 0 4px 8px rgb(var(--shadow-color) / 0.06), 0 16px 40px rgb(var(--shadow-color) / 0.14);
+}
+
+@layer base {
+    * {
+        @apply border-border outline-ring/50;
+    }
+
+    html {
+        color-scheme: light;
+    }
+
+    html.dark {
+        color-scheme: dark;
+    }
+
+    body {
+        @apply bg-background font-sans text-sm text-foreground antialiased;
+        font-feature-settings: "cv11", "ss03";
+    }
+
+    h1,
+    h2,
+    h3 {
+        @apply font-display tracking-tight;
+    }
+
+    button:not(:disabled),
+    [role="button"]:not([aria-disabled="true"]) {
+        cursor: pointer;
+    }
+
+    /* Numbers that change in place must not make the text around them jump. */
+    table,
+    time,
+    .tabular {
+        font-variant-numeric: tabular-nums;
+    }
+}
+
+/* MapLibre draws its own controls and popups. They follow the theme of the app. */
+.maplibregl-map {
+    font: inherit;
+}
+
+.maplibregl-ctrl-group {
+    @apply overflow-hidden rounded-md border border-border bg-card shadow-sm!;
+}
+
+.maplibregl-ctrl-group button + button {
+    @apply border-t border-border!;
+}
+
+.dark .maplibregl-ctrl-group .maplibregl-ctrl-icon {
+    filter: invert(1) hue-rotate(180deg);
+}
+
+.maplibregl-popup-content {
+    @apply rounded-lg border border-border bg-popover p-3 font-sans text-popover-foreground shadow-md!;
+}
+
+.maplibregl-popup-tip {
+    display: none;
+}
+
+.maplibregl-ctrl-attrib {
+    @apply bg-card/80! text-[10px] text-muted-foreground!;
+}
+
+.maplibregl-ctrl-attrib a {
+    @apply text-muted-foreground!;
+}
+
+.dark .maplibregl-ctrl-attrib-button {
+    filter: invert(1);
+}
+
+@keyframes loading {
+    from {
+        transform: translateX(-100%);
+    }
+    to {
+        transform: translateX(300%);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+}
