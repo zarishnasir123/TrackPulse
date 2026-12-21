@@ -1,7 +1,7 @@
 """Prepare the road graph offline and reuse it across routing requests."""
 
 from functools import lru_cache
-from math import isfinite
+from math import cos, isfinite, radians
 from numbers import Real
 from pathlib import Path
 from stat import S_ISREG
@@ -14,7 +14,7 @@ from pyproj import CRS
 from pyproj.exceptions import CRSError
 from shapely import wkt
 from shapely.errors import GEOSException
-from shapely.geometry import MultiPolygon, Polygon
+from shapely.geometry import MultiPolygon, Polygon, box
 
 
 ROAD_SPEEDS_KPH = {
@@ -31,6 +31,9 @@ ROAD_SPEEDS_KPH = {
 FALLBACK_SPEED_KPH = 25
 EARTH_RADIUS_METERS = 6_371_008.8
 OSM_USER_AGENT = "TrackPulse/0.8 (+https://github.com/zarishnasir123/TrackPulse)"
+# A bigger box is almost always a typing mistake, and it would overload the public Overpass server.
+LARGEST_SERVICE_AREA_KM2 = 3000
+KM_PER_DEGREE = 111.32
 _graph_load_lock = Lock()
 
 
@@ -128,8 +131,35 @@ def load_road_graph(path=None):
     raise GraphUnavailable("The road graph changed while it was being loaded. Retry shortly.")
 
 
+def service_area_box(service_area):
+    """The box of a service area given as "west,south,east,north" in degrees, or None for a place name."""
+    parts = str(service_area).split(",")
+    if len(parts) != 4:
+        return None
+    try:
+        west, south, east, north = (float(part) for part in parts)
+    except ValueError:
+        # Four parts that are words, such as "Model Town, Gujranwala, Punjab, Pakistan".
+        return None
+    if not (
+        all(isfinite(value) for value in (west, south, east, north))
+        and -180 <= west < east <= 180 and -90 <= south < north <= 90
+    ):
+        raise GraphUnavailable("TRACKPULSE_SERVICE_AREA must be a place name or a box: west,south,east,north.")
+    middle = radians((south + north) / 2)
+    area_km2 = (east - west) * KM_PER_DEGREE * cos(middle) * (north - south) * KM_PER_DEGREE
+    if area_km2 > LARGEST_SERVICE_AREA_KM2:
+        raise GraphUnavailable(
+            f"TRACKPULSE_SERVICE_AREA covers {area_km2:,.0f} km². At most {LARGEST_SERVICE_AREA_KM2:,} km² are allowed."
+        )
+    return box(west, south, east, north)
+
+
 def prepare_road_graph():
-    """Download the configured city's public driving graph and replace the local file."""
+    """Download the public driving graph of the service area and replace the local file.
+
+    The service area is the name of a place, whose boundary OpenStreetMap knows, or a box.
+    """
     import osmnx as ox
 
     path = Path(settings.TRACKPULSE_ROAD_GRAPH_PATH).resolve()
@@ -147,8 +177,10 @@ def prepare_road_graph():
         path.parent.mkdir(parents=True, exist_ok=True)
         for name, value in download_settings.items():
             setattr(ox.settings, name, value)
-        region = ox.geocoder.geocode_to_gdf(service_area).to_crs("EPSG:4326")
-        boundary = region.geometry.union_all()
+        boundary = service_area_box(service_area)
+        if boundary is None:
+            region = ox.geocoder.geocode_to_gdf(service_area).to_crs("EPSG:4326")
+            boundary = region.geometry.union_all()
         if (
             not isinstance(boundary, (Polygon, MultiPolygon))
             or not boundary.is_valid

@@ -4,11 +4,11 @@ from unittest.mock import Mock, patch
 
 import networkx as nx
 import osmnx as ox
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 from django.test import SimpleTestCase, override_settings
 from shapely.geometry import LineString, box
 
-from tracking.road_graph import _read_cached_graph, load_road_graph
+from tracking.road_graph import _read_cached_graph, load_road_graph, service_area_box
 from tracking.routing import GraphUnavailable, OutsideServiceArea, RouteNotFound, RoutingService
 
 
@@ -164,3 +164,34 @@ class RoadGraphTests(SimpleTestCase):
             self.assertTrue(cached.graph.is_directed())
             self.assertEqual(cached.boundary, SERVICE_AREA)
             self.assertTrue(all(edge["travel_time"] > 0 for _, _, edge in cached.graph.edges(data=True)))
+
+    def test_prepare_command_takes_a_box_without_asking_for_a_place(self):
+        with TemporaryDirectory() as directory, self.settings(
+            TRACKPULSE_ROAD_GRAPH_PATH=Path(directory) / "roads.graphml",
+            TRACKPULSE_SERVICE_AREA=" 74.17, 32.17, 74.20, 32.20 ",
+            TRACKPULSE_ROAD_NETWORK_TYPE="drive",
+        ), patch.object(ox.geocoder, "geocode_to_gdf") as geocode, patch.object(
+            ox.graph, "graph_from_polygon", return_value=road_graph()
+        ) as download:
+            call_command("prepare_road_graph")
+
+            geocode.assert_not_called()
+            download.assert_called_once_with(SERVICE_AREA, network_type="drive", retain_all=True)
+            self.assertEqual(load_road_graph().boundary, SERVICE_AREA)
+
+    def test_place_names_with_four_parts_are_still_names(self):
+        self.assertIsNone(service_area_box("Model Town, Gujranwala, Punjab, Pakistan"))
+        self.assertIsNone(service_area_box("Gujranwala, Punjab, Pakistan"))
+
+    def test_a_broken_or_huge_box_is_refused_before_any_download(self):
+        for area in ("74.20,32.17,74.17,32.20", "74.17,32.17,74.20,95", "74.17,nan,74.20,32.20", "70,30,76,34"):
+            with self.subTest(area=area), TemporaryDirectory() as directory, self.settings(
+                TRACKPULSE_ROAD_GRAPH_PATH=Path(directory) / "roads.graphml", TRACKPULSE_SERVICE_AREA=area,
+            ), patch.object(ox.geocoder, "geocode_to_gdf") as geocode, patch.object(
+                ox.graph, "graph_from_polygon"
+            ) as download:
+                with self.assertRaisesMessage(CommandError, "TRACKPULSE_SERVICE_AREA"):
+                    call_command("prepare_road_graph")
+                geocode.assert_not_called()
+                download.assert_not_called()
+                self.assertFalse((Path(directory) / "roads.graphml").exists())
