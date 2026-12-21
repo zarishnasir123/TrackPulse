@@ -20,8 +20,10 @@ const schema = z.object({
 export function Component() {
     const notice = useSession((state) => state.notice);
     const location = useLocation();
+    /** The email of an account that was just created on the register page. */
+    const registered = (location.state as { registered?: string } | null)?.registered;
     const [problem, setProblem] = useState<string | null>(null);
-    const form = useForm({ resolver: zodResolver(schema), defaultValues: { email: "", password: "" } });
+    const form = useForm({ resolver: zodResolver(schema), defaultValues: { email: registered ?? "", password: "" } });
     const { errors, isSubmitting } = form.formState;
 
     const submit = form.handleSubmit(async ({ email, password }) => {
@@ -40,12 +42,14 @@ export function Component() {
             <h1 className="text-2xl font-semibold">Sign in</h1>
             <p className="mt-1 text-muted-foreground">Use the account you have with TrackPulse.</p>
             <form onSubmit={submit} className="mt-7 space-y-4" noValidate>
-                {problem ? <Notice tone="danger">{problem}</Notice> : notice ? <Notice tone="info">{notice}</Notice> : null}
+                {problem ? <Notice tone="danger">{problem}</Notice>
+                    : registered ? <Notice tone="success" title="Your account is ready">Sign in with your password to continue.</Notice>
+                        : notice ? <Notice tone="info">{notice}</Notice> : null}
                 <Field label="Email" error={errors.email?.message}>
-                    {(control) => <Input {...control} {...form.register("email")} type="email" autoComplete="username" autoFocus />}
+                    {(control) => <Input {...control} {...form.register("email")} type="email" autoComplete="username" autoFocus={!registered} />}
                 </Field>
                 <Field label="Password" error={errors.password?.message}>
-                    {(control) => <PasswordInput {...control} {...form.register("password")} autoComplete="current-password" />}
+                    {(control) => <PasswordInput {...control} {...form.register("password")} autoComplete="current-password" autoFocus={Boolean(registered)} />}
                 </Field>
                 <SubmitButton busy={isSubmitting} className="w-full" size="lg">Sign in</SubmitButton>
             </form>

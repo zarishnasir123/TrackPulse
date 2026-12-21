@@ -1,8 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
-import { Link, useLocation } from "react-router";
-import { toast } from "sonner";
+import { Link, useLocation, useNavigate } from "react-router";
 import { z } from "zod";
 
 import { Field, PasswordInput } from "@/components/shared/field";
@@ -26,6 +25,7 @@ const schema = z.object({
 
 export function Component() {
     const location = useLocation();
+    const navigate = useNavigate();
     const [problem, setProblem] = useState<string | null>(null);
     const form = useForm({
         resolver: zodResolver(schema), defaultValues: { username: "", email: "", password1: "", password2: "" },
@@ -36,7 +36,8 @@ export function Component() {
         setProblem(null);
         try {
             const user = await register(account);
-            toast.success(`Welcome, ${user.username}`, { description: "Your account is ready." });
+            // The page that was asked for before stays the goal after signing in.
+            void navigate("/login", { replace: true, state: { ...(location.state as object | null), registered: user.email } });
         } catch (error) {
             setProblem(showServerErrors(error, form));
         }

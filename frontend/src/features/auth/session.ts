@@ -89,10 +89,13 @@ export interface Registration {
     password2: string;
 }
 
-/** Customers can register themselves. Riders and dispatchers get their accounts from an administrator. */
+/**
+ * Customers can register themselves. Riders and dispatchers get their accounts from an administrator.
+ * Signing in is the next, separate step, on the login page.
+ */
 export async function register(account: Registration) {
-    await http.post("/api/auth/register/", account, { anonymous: true });
-    return signIn(account.email, account.password1);
+    const { data } = await http.post<{ user: User }>("/api/auth/register/", account, { anonymous: true });
+    return data.user;
 }
 
 export async function signOut() {
