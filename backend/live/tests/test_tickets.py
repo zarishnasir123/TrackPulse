@@ -2,7 +2,7 @@ from channels_redis.core import RedisChannelLayer
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 
-from config import settings as project_settings
+from config.settings import base as project_settings
 from core import redis_client
 from core.test_runner import redis_down
 from live.tickets import issue_ticket, redeem_ticket
