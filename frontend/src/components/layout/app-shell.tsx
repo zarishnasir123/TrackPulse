@@ -1,5 +1,5 @@
 import { Menu, PanelLeftClose, PanelLeftOpen } from "lucide-react";
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Outlet, useNavigation } from "react-router";
 
 import { ConnectionIndicator } from "@/components/shared/connection-indicator";
@@ -7,11 +7,11 @@ import { Logo } from "@/components/shared/logo";
 import { ListSkeleton } from "@/components/shared/states";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useSession } from "@/features/auth/session";
 import { useLiveUpdates } from "@/features/notifications/live-updates";
 import { NotificationBell } from "@/features/notifications/notification-bell";
 import { cn } from "@/lib/utils";
-import { config } from "@/services/env";
 import { toggleSidebar, useUi } from "@/stores/ui-store";
 import type { Role } from "@/types/api";
 
@@ -25,7 +25,7 @@ const RiderDuty = lazy(() => import("@/features/rider/rider-duty"));
 function Sidebar({ role }: { role: Role }) {
     const collapsed = useUi((state) => state.sidebarCollapsed);
     return (
-        <aside aria-label="Menu" className={cn(
+        <aside id="app-sidebar" aria-label="Menu" className={cn(
             "hidden shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-200 lg:flex",
             collapsed ? "w-16" : "w-60",
         )}>
@@ -33,24 +33,47 @@ function Sidebar({ role }: { role: Role }) {
                 <Logo compact={collapsed} />
             </div>
             <NavList role={role} collapsed={collapsed} />
-            <div className="border-t border-sidebar-border p-3">
-                {config.demoMode && !collapsed ? (
-                    <p className="mb-2 rounded-md bg-sidebar-accent/60 px-2.5 py-1.5 text-xs text-sidebar-muted">
-                        Demo mode: riders can simulate GPS
-                    </p>
-                ) : null}
-                <button
-                    type="button"
-                    onClick={toggleSidebar}
-                    aria-expanded={!collapsed}
-                    className="flex h-9 w-full items-center gap-3 overflow-hidden rounded-md px-2.5 text-sidebar-muted transition-colors hover:bg-sidebar-accent/60 hover:text-white focus-visible:ring-2 focus-visible:ring-sidebar-primary focus-visible:outline-none"
-                >
-                    {collapsed ? <PanelLeftOpen className="size-4.5 shrink-0" /> : <PanelLeftClose className="size-4.5 shrink-0" />}
-                    <span className={collapsed ? "sr-only" : undefined}>{collapsed ? "Expand sidebar" : "Collapse"}</span>
-                </button>
-            </div>
         </aside>
     );
+}
+
+/** Makes room for wide pages, such as the maps. The choice is kept in this browser, and Ctrl+B does the same. */
+function SidebarToggle() {
+    const collapsed = useUi((state) => state.sidebarCollapsed);
+    const label = collapsed ? "Expand the menu" : "Minimize the menu";
+    return (
+        <Tooltip>
+            <TooltipTrigger asChild>
+                <Button
+                    variant="ghost" size="icon" className="hidden text-muted-foreground lg:inline-flex"
+                    aria-label={label} aria-expanded={!collapsed} aria-controls="app-sidebar" onClick={toggleSidebar}
+                >
+                    {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
+                </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">
+                {label} <kbd className="ml-1 rounded border border-current/30 px-1 font-sans text-[10px] opacity-80">Ctrl B</kbd>
+            </TooltipContent>
+        </Tooltip>
+    );
+}
+
+/** Ctrl+B or Cmd+B, as in many editors. Not while somebody types. */
+function useSidebarShortcut() {
+    useEffect(() => {
+        const onKey = (event: KeyboardEvent) => {
+            if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== "b") {
+                return;
+            }
+            if (event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable='true']")) {
+                return;
+            }
+            event.preventDefault();
+            toggleSidebar();
+        };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+    }, []);
 }
 
 function MobileMenu({ role }: { role: Role }) {
@@ -74,6 +97,7 @@ export function AppShell() {
     const role = useSession((state) => state.user!.role);
     const live = useLiveUpdates();
     const loading = useNavigation().state === "loading";
+    useSidebarShortcut();
 
     return (
         <div className="flex h-dvh overflow-hidden">
@@ -87,6 +111,7 @@ export function AppShell() {
             <div className="flex min-w-0 flex-1 flex-col">
                 <header className="relative flex h-14 shrink-0 items-center gap-2 border-b bg-card px-3 sm:px-4">
                     <MobileMenu role={role} />
+                    <SidebarToggle />
                     <Breadcrumbs />
                     <div className="ml-auto flex items-center gap-1">
                         <ConnectionIndicator state={live} title="Notifications and numbers update by themselves" className="mr-1 hidden sm:inline-flex" />
