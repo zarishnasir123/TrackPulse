@@ -130,6 +130,14 @@ export class SimulatedGps implements GpsDevice {
         this.route = null;
     }
 
+    /** Somewhere else at once, for a demo. It stands there until it gets a way to drive. */
+    placeAt(point: LngLat) {
+        this.route = null;
+        this.km = 0;
+        this.place = { lng: point.lng, lat: point.lat };
+        this.movedAt = Date.now();
+    }
+
     read(): Promise<Fix> {
         this.move();
         return Promise.resolve({ ...this.place, accuracy: 5, at: Date.now() });

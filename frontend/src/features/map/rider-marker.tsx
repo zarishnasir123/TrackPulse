@@ -1,4 +1,3 @@
-import { Bike, Car, type LucideIcon, Truck } from "lucide-react";
 import { Marker } from "maplibre-gl";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -8,8 +7,7 @@ import { cn } from "@/lib/utils";
 import type { VehicleType } from "@/types/api";
 
 import type { Glide } from "./glide";
-
-const VEHICLES: Record<VehicleType, LucideIcon> = { BICYCLE: Bike, MOTORCYCLE: Bike, CAR: Car, "": Truck };
+import { VEHICLE_ICONS } from "./vehicles";
 
 /**
  * Follows a glide without React: up to sixty frames per second only move one element, and nothing
@@ -24,7 +22,7 @@ export function RiderMarker({ glide, vehicle = "", stale = false, label = "Rider
     const { current: map } = useMap();
     const arrow = useRef<HTMLSpanElement>(null);
     const [element] = useState(() => document.createElement("div"));
-    const Icon = VEHICLES[vehicle];
+    const Icon = VEHICLE_ICONS[vehicle];
 
     useEffect(() => {
         if (!map) {

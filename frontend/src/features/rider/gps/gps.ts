@@ -186,6 +186,20 @@ export async function resumeGps(from: LngLat | null) {
     }
 }
 
+/**
+ * Put the simulated vehicle somewhere else and report it at once. Only while it has no way to
+ * drive: a delivery is driven on the road, never skipped.
+ */
+export function placeSimulator(point: LngLat) {
+    if (!(device instanceof SimulatedGps) || job) {
+        return false;
+    }
+    device.placeAt(point);
+    useGps.setState({ fix: { ...point, accuracy: 5, at: Date.now() }, remainingKm: null });
+    void report();
+    return true;
+}
+
 export function pauseSimulator(paused: boolean) {
     if (device instanceof SimulatedGps) {
         device.paused = paused;

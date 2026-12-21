@@ -32,7 +32,7 @@ export function Component() {
                     </div>
                 </Panel>
             ) : null}
-            {rider.data ? <AvailabilityCard rider={rider.data} /> : rider.isError ? (
+            {rider.data ? <AvailabilityCard rider={rider.data} hasDelivery={Boolean(delivery)} /> : rider.isError ? (
                 <Panel><ErrorState error={rider.error} onRetry={() => rider.refetch()} /></Panel>
             ) : <Skeleton className="h-44 rounded-lg" />}
             <div className="grid grid-cols-3 gap-3">

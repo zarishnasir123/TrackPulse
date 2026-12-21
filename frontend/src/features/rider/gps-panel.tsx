@@ -1,4 +1,4 @@
-import { FlaskConical, Pause, Play, Satellite } from "lucide-react";
+import { FlaskConical, MapPin, Pause, Play, Satellite } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Notice } from "@/components/shared/notice";
@@ -60,7 +60,11 @@ export function SourceBadge() {
 }
 
 /** Controls of the demo vehicle. They exist only in demo mode and only while it is running. */
-export function SimulatorControls({ className }: { className?: string }) {
+export function SimulatorControls({ className, onMove }: {
+    className?: string;
+    /** Put the vehicle somewhere else. Only offered while it has nothing to drive. */
+    onMove?: () => void;
+}) {
     const { source, paused, speedKmh, remainingKm, roadProblem } = useGps();
     if (source !== "simulator") {
         return null;
@@ -75,9 +79,12 @@ export function SimulatorControls({ className }: { className?: string }) {
                         : remainingKm === null ? "Waits for the next way"
                             : arrived ? "Has arrived" : `${formatDistance(remainingKm)} to go`}
                 </p>
-                <Button variant="outline" size="sm" onClick={() => pauseSimulator(!paused)}>
-                    {paused ? <Play /> : <Pause />} {paused ? "Drive on" : "Pause"}
-                </Button>
+                <div className="flex shrink-0 gap-1.5">
+                    {onMove ? <Button variant="outline" size="sm" onClick={onMove}><MapPin /> Move</Button> : null}
+                    <Button variant="outline" size="sm" onClick={() => pauseSimulator(!paused)}>
+                        {paused ? <Play /> : <Pause />} {paused ? "Drive on" : "Pause"}
+                    </Button>
+                </div>
             </div>
             <div className="mt-2.5 grid grid-cols-3 gap-1.5" role="group" aria-label="Speed">
                 {SPEEDS_KMH.map((speed) => (

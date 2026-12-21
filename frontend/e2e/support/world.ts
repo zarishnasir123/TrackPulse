@@ -119,6 +119,8 @@ export async function goOnline(page: Page) {
     await page.getByText("Simulated vehicle").or(start).first().waitFor();
     if (await start.isVisible()) {
         await start.click();
+        // The simulated vehicle starts where the server saw the rider last.
+        await page.getByRole("dialog").getByRole("button", { name: "Start here" }).click();
     }
     await expect(page.getByText("You are online")).toBeVisible();
     await expect(page.getByText("Position is live")).toBeVisible();

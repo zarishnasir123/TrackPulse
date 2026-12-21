@@ -3,7 +3,7 @@ import { setAccessToken } from "@/services/api-client";
 import { config } from "@/services/env";
 import { fakeServer, refused, tokenFor } from "@/test/fake-server";
 
-import { pauseSimulator, resumeGps, setDriveJob, setSimulatorSpeed, startGps, stopGps, useGps } from "./gps";
+import { pauseSimulator, placeSimulator, resumeGps, setDriveJob, setSimulatorSpeed, startGps, stopGps, useGps } from "./gps";
 
 const POSITION = "POST /api/riders/me/location/";
 const ROUTE = "POST /api/routes/preview/";
@@ -54,6 +54,24 @@ test("the simulator drives along the road to the target and stops there", async 
     }
     expect(useGps.getState()).toMatchObject({ fix: target, remainingKm: 0, problem: null });
     expect(server.count(ROUTE)).toBe(1);
+});
+
+test("a waiting simulated vehicle can be put somewhere else, but a delivery is never skipped", async () => {
+    const server = fakeServer({ [POSITION]: () => accepted, [ROUTE]: () => road });
+    await startGps("simulator", home);
+    const elsewhere = { lng: 74.21, lat: 32.15 };
+    expect(placeSimulator(elsewhere)).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    // Reported at once, not only with the next tick.
+    expect(JSON.parse(server.last(POSITION)!.data as string)).toMatchObject({ latitude: "32.150000", longitude: "74.210000" });
+    await tick();
+    expect(useGps.getState().fix).toMatchObject(elsewhere);
+
+    setDriveJob({ key: "1-EN_ROUTE_TO_PICKUP", target });
+    expect(placeSimulator(home)).toBe(false);
+    await tick();
+    expect(longitude()).toBeGreaterThan(elsewhere.lng - 0.01);
+    expect(useGps.getState().fix).not.toMatchObject(home);
 });
 
 test("without a road the simulator stays where it is and tries again", async () => {

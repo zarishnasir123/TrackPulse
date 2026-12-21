@@ -10,8 +10,8 @@ import { StopIcon } from "@/features/map/stop-icon";
 import { type StopKind, STOPS } from "@/features/map/stops";
 import { canSearchPlaces } from "@/features/places/api";
 import { PlaceInput } from "@/features/places/place-input";
+import { isInServiceArea } from "@/features/places/service-area";
 import { cn } from "@/lib/utils";
-import { config } from "@/services/env";
 import { formatDistance } from "@/utils/format";
 
 import type { Method, Stops } from "./use-stops";
@@ -24,11 +24,6 @@ const METHODS: { method: Method; icon: LucideIcon; label: string }[] = [
 
 /** From here on the pin may stand in front of the wrong house. */
 const POOR_ACCURACY_M = 100;
-
-function isInServiceArea({ lng, lat }: LngLat) {
-    const [west, south, east, north] = config.serviceArea;
-    return lng >= west && lng <= east && lat >= south && lat <= north;
-}
 
 function Coordinates({ point, accuracy }: { point: LngLat; accuracy: number | null }) {
     return (
