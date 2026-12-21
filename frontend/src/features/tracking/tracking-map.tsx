@@ -1,9 +1,9 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { useMap } from "react-map-gl/maplibre";
+import { useState } from "react";
 
 import { nextStop } from "@/features/delivery/status";
 import { BaseMap } from "@/features/map/base-map";
 import { FitTo } from "@/features/map/fit";
+import { FollowCamera, type FollowedPosition } from "@/features/map/follow-camera";
 import { boundsOf, type LngLat } from "@/features/map/geometry";
 import type { Glide } from "@/features/map/glide";
 import { MapControls } from "@/features/map/map-controls";
@@ -16,40 +16,6 @@ import type { DeliveryStatus, VehicleType } from "@/types/api";
 import { ProgressLine } from "./progress-line";
 import type { RouteAhead } from "./use-route-ahead";
 
-const FOLLOW_ZOOM = 15;
-
-interface ShownPosition extends LngLat {
-    receivedAt: number;
-    glideMs: number;
-}
-
-/** Moves the camera together with the marker: same start, same time, same speed. */
-function FollowCamera({ position, following }: { position: ShownPosition | null; following: boolean }) {
-    const { current: map } = useMap();
-    const close = useRef(false);
-    const follow = useEffectEvent(() => {
-        if (!map || !position) {
-            return;
-        }
-        // First go to the rider, then move along with them.
-        map.easeTo({
-            center: [position.lng, position.lat],
-            ...(close.current
-                ? { duration: position.glideMs, easing: (share: number) => share }
-                : { duration: 700, zoom: Math.max(map.getZoom(), FOLLOW_ZOOM) }),
-        });
-        close.current = true;
-    });
-    useEffect(() => {
-        if (following) {
-            follow();
-        } else {
-            close.current = false;
-        }
-    }, [position?.receivedAt, following, map]);
-    return null;
-}
-
 /** One moving rider, their way to the next stop, and both stops. For customers and for the rider. */
 export function TrackingMap({
     id, stops: { pickup, dropoff }, vehicle, status, position, glide, ahead, stale, label = "Live map of the delivery", follow = false,
@@ -59,7 +25,7 @@ export function TrackingMap({
     stops: { pickup: LngLat; dropoff: LngLat };
     vehicle?: VehicleType;
     status: DeliveryStatus;
-    position: ShownPosition | null;
+    position: FollowedPosition | null;
     glide: Glide;
     ahead: RouteAhead;
     stale: boolean;
@@ -93,7 +59,7 @@ export function TrackingMap({
             <StopMarker kind="dropoff" point={dropoff} />
             {position ? <RiderMarker glide={glide} vehicle={vehicle} stale={stale} label="Position of the rider" /> : null}
             {following && position ? null : <FitTo points={visible} when={scene} />}
-            <FollowCamera position={position} following={following && position !== null} />
+            <FollowCamera position={position} following={following} />
             <MapControls
                 onFit={() => {
                     setFollowing(false);

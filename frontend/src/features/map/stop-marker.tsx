@@ -24,9 +24,10 @@ export function StopMarker({ kind, point, onMove, faded = false }: {
             <div
                 role="img"
                 aria-label={onMove ? `${label}. Drag to move it.` : label}
-                className={cn("flex flex-col items-center drop-shadow-md", onMove && "cursor-grab active:cursor-grabbing", faded && "opacity-60")}
+                className={cn("relative flex flex-col items-center drop-shadow-[0_2px_3px_rgb(0_0_0/0.45)]", onMove && "cursor-grab active:cursor-grabbing", faded && "opacity-60")}
             >
-                <span className={cn("flex size-8 items-center justify-center rounded-full border-2 border-white dark:border-sidebar", style)}>
+                {onMove ? <span className="absolute -top-1 size-10 animate-pulse rounded-full border-2 border-primary/70" /> : null}
+                <span className={cn("relative flex size-8 items-center justify-center rounded-full border-2 border-marker-ring", style)}>
                     <Icon className="size-4" aria-hidden="true" />
                 </span>
                 <span className={cn("-mt-px h-0 w-0 border-x-[5px] border-t-[7px] border-x-transparent", tip)} />

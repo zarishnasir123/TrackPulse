@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 
-import { askApi, goOnline, openAs, type Person, PEOPLE, placeOrder, PLACES } from "./support/world";
+import { askApi, chooseMap, choosePlace, goOnline, openAs, type Person, PEOPLE, placeOrder, PLACES, sendOrder } from "./support/world";
 
 /**
  * Five people work with the same system at the same time. Nothing is faked on this way: the riders'
@@ -9,9 +9,13 @@ import { askApi, goOnline, openAs, type Person, PEOPLE, placeOrder, PLACES } fro
 test.describe.configure({ mode: "serial" });
 
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
+/** Customer B stands where rider B waits. */
+const IN_PEOPLES_COLONY = {
+    geolocation: { latitude: PLACES.peoplesColony.lat, longitude: PLACES.peoplesColony.lng, accuracy: 18 }, permissions: ["geolocation"],
+};
 
 const pages = {} as Record<Person, Page>;
-const orders = { a: 0, b: 0 };
+const orders = { a: 0, b: 0, elsewhere: 0 };
 let deliveredBefore = 0;
 
 const offerOn = (page: Page) => page.getByRole("region", { name: "New delivery offer" });
@@ -36,7 +40,7 @@ async function step(page: Page, name: string, next: string | RegExp) {
 
 test.beforeAll(async ({ browser }) => {
     for (const person of Object.keys(PEOPLE) as Person[]) {
-        pages[person] = await openAs(browser, person, person.startsWith("rider") ? PHONE : {});
+        pages[person] = await openAs(browser, person, person.startsWith("rider") ? PHONE : person === "customerB" ? IN_PEOPLES_COLONY : {});
     }
     // An order that an interrupted run left behind would go to the riders first.
     for (const customer of [pages.customerA, pages.customerB]) {
@@ -75,7 +79,7 @@ test("everybody lands on their own pages and cannot open those of others", async
 });
 
 test("riders go online and appear on the dispatcher's map", async () => {
-    await standAt(pages.riderA, { lat: PLACES.civilLines.lat + 0.002, lng: PLACES.civilLines.lng });
+    await standAt(pages.riderA, { lat: PLACES.civilLines.lat + 0.004, lng: PLACES.civilLines.lng });
     await standAt(pages.riderB, { lat: PLACES.peoplesColony.lat + 0.002, lng: PLACES.peoplesColony.lng });
     await goOnline(pages.riderA);
     await goOnline(pages.riderB);
@@ -86,8 +90,41 @@ test("riders go online and appear on the dispatcher's map", async () => {
     }
 });
 
-test("a rejected offer goes to the next rider, and a cancelled order disappears from them", async () => {
-    const number = await placeOrder(pages.customerB, PLACES.civilLines, PLACES.civilLinesSouth);
+test("the pickup is where the customer confirms the pin, not where they stand", async () => {
+    const { customerB } = pages;
+    await customerB.goto("/customer/new");
+    await customerB.getByRole("button", { name: "Use my current location" }).click();
+    await expect(customerB.getByText(/accurate to about 18 m/)).toBeVisible();
+    await customerB.waitForTimeout(900);
+
+    // The parcel lies in Civil Lines. Both places fit on the map after some steps back.
+    const [zoom, steps] = [16.5, 5];
+    for (let step = 0; step < steps; step += 1) {
+        await customerB.getByRole("button", { name: "Zoom out" }).click();
+        await customerB.waitForTimeout(450);
+    }
+    const pixels = (512 * 2 ** (zoom - steps)) / 360;
+    const { civilLines: to, peoplesColony: from } = PLACES;
+    const map = (await customerB.getByRole("region", { name: "Choose the places on the map" }).boundingBox())!;
+    await customerB.mouse.click(
+        map.x + map.width / 2 + (to.lng - from.lng) * pixels,
+        map.y + map.height / 2 - ((to.lat - from.lat) / Math.cos((to.lat * Math.PI) / 180)) * pixels,
+    );
+    await expect(customerB.getByText(/accurate to about/)).toBeHidden();
+    await customerB.getByRole("button", { name: "Confirm the pickup" }).click();
+    await choosePlace(customerB, "drop-off", PLACES.civilLinesSouth);
+    const request = customerB.waitForRequest((each) => each.method() === "POST" && each.url().endsWith("/api/orders/"));
+    orders.elsewhere = await sendOrder(customerB);
+
+    const sent = (await request).postDataJSON() as Record<string, string>;
+    expect(Math.abs(Number(sent.pickup_latitude) - to.lat)).toBeLessThan(0.001);
+    expect(Math.abs(Number(sent.pickup_longitude) - to.lng)).toBeLessThan(0.001);
+    const { body } = await askApi(customerB, "GET", `/api/orders/${orders.elsewhere}/`);
+    expect((body as { order: object }).order).toMatchObject({ pickup_latitude: sent.pickup_latitude, pickup_longitude: sent.pickup_longitude });
+});
+
+test("the rider next to the pickup is asked first, then the next one, and a cancelled order disappears from them", async () => {
+    const number = orders.elsewhere;
     // The dispatch worker has its own copy of the road network, which it loads for its first job.
     await expect(offerOn(pages.riderA)).toContainText(`Order #${number}`, { timeout: 90_000 });
     await offerOn(pages.riderA).getByRole("button", { name: "Reject" }).click();
@@ -132,14 +169,30 @@ test("two customers order, and the nearest rider gets each order", async () => {
 
 test("the customer sees the rider move on the road, and nobody else's rider", async () => {
     const { riderA, customerA, customerB, dispatcher } = pages;
+    // Slowly, so that the way is long enough for everything that has to be seen.
+    await riderA.getByRole("button", { name: "30 km/h" }).click();
     await step(riderA, "Drive to the pickup", "Heading to pickup");
     const distance = customerA.getByTestId("distance-left");
     await expect(distance).toBeVisible({ timeout: 60_000 });
     const marker = customerA.getByRole("img", { name: "Position of the rider" });
     const first = { place: await marker.boundingBox(), left: await distance.textContent() };
     await expect.poll(() => distance.textContent(), { timeout: 30_000 }).not.toBe(first.left);
-    expect(await marker.boundingBox()).not.toEqual(first.place);
+    await expect.poll(() => marker.boundingBox()).not.toEqual(first.place);
     await expect(customerA.getByText(/^GPS (just now|\d s ago)$/)).toBeVisible();
+
+    // Another map type exchanges the streets and nothing else.
+    const started: string[] = [];
+    customerA.on("websocket", (socket) => started.push(socket.url()));
+    customerA.on("request", (request) => started.push(...(request.url().includes("/api/") ? [request.url()] : [])));
+    await chooseMap(customerA, "Satellite");
+    await chooseMap(customerA, "Dark");
+    const left = await distance.textContent();
+    await expect.poll(() => distance.textContent(), { timeout: 30_000 }).not.toBe(left);
+    await expect(marker).toBeVisible();
+    expect(started).toEqual([]);
+    await chooseMap(riderA, "Satellite");
+    await expect(riderA.getByText("Position is live")).toBeVisible();
+    await expect(riderA.getByRole("button", { name: "Stop following the rider" })).toBeVisible();
 
     await customerB.goto(`/customer/orders/${orders.a}/track`);
     await expect(customerB.getByText("There is nothing at this address")).toBeVisible();
@@ -150,6 +203,10 @@ test("the customer sees the rider move on the road, and nobody else's rider", as
     await dispatcher.goto("/dispatch/fleet");
     await dispatcher.getByRole("button", { name: new RegExp(PEOPLE.riderA) }).click();
     await expect(dispatcher.getByText(`Order #${orders.a}`)).toBeVisible();
+    await chooseMap(dispatcher, "Satellite");
+    await expect(dispatcher.getByText(`Order #${orders.a}`)).toBeVisible();
+    await expect(dispatcher.getByRole("button", { name: "Stop following the rider" })).toBeVisible();
+    await riderA.getByRole("button", { name: "120 km/h" }).click();
 });
 
 test("geofence and handover code are enforced until the parcel is delivered", async () => {

@@ -13,10 +13,12 @@ const SHORTEST_SEARCH = 3;
 type InputProps = Omit<ComponentProps<typeof Input>, "value" | "onChange" | "onSelect">;
 
 /** A text field that suggests places. The text can still be anything, such as a floor or a shop name. */
-export function PlaceInput({ value, onText, onPlace, className, ...props }: InputProps & {
+export function PlaceInput({ value, onText, onPlace, hasPlace = false, className, ...props }: InputProps & {
     value: string;
     onText: (text: string) => void;
     onPlace: (place: PlaceMatch) => void;
+    /** The place is known already and only gets a better description, so it does not matter if nothing is found. */
+    hasPlace?: boolean;
 }) {
     const listId = useId();
     const [open, setOpen] = useState(false);
@@ -31,7 +33,8 @@ export function PlaceInput({ value, onText, onPlace, className, ...props }: Inpu
         retry: false,
     });
     const matches = search.data ?? [];
-    const visible = wanted && !search.isPending;
+    const nothing = search.isError || matches.length === 0;
+    const visible = wanted && !search.isPending && !(nothing && hasPlace);
 
     const choose = (place: PlaceMatch) => {
         onPlace(place);
@@ -97,7 +100,7 @@ export function PlaceInput({ value, onText, onPlace, className, ...props }: Inpu
                             </li>
                         ))}
                     </ul>
-                    {search.isError || matches.length === 0 ? (
+                    {nothing ? (
                         <p role="status" className="px-3 pb-3 text-muted-foreground">
                             {search.isError ? "The address search doesn't answer." : "No place with this name in the service area."}
                             {" "}Click on the map to choose the place.

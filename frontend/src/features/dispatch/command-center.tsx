@@ -112,7 +112,7 @@ export function Component() {
                         <FleetMap fleet={fleet} riders={riders} onSelect={(id) => id === null || navigate(`/dispatch/fleet?rider=${id}`)} />
                     </div>
                     {present.length > 0 ? (
-                        <ul className="pointer-events-none absolute bottom-3 left-3 flex max-w-[60%] flex-wrap gap-x-3 gap-y-1 rounded-md border bg-card/95 px-3 py-2 text-xs shadow-sm" aria-label="Riders on the map">
+                        <ul className="pointer-events-none absolute top-3 left-3 flex max-w-[calc(100%-5rem)] flex-wrap gap-x-3 gap-y-1 rounded-md border bg-card/95 px-3 py-2 text-xs shadow-sm" aria-label="Riders on the map">
                             {present.map(({ look, count }) => (
                                 <li key={look} className="flex items-center gap-1.5"><LookDot look={look} className="size-2" /> {LOOKS[look].label} <b className="font-semibold tabular-nums">{count}</b></li>
                             ))}

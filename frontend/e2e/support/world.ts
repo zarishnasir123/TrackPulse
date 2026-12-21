@@ -26,13 +26,26 @@ type Place = (typeof PLACES)[keyof typeof PLACES];
 const PLAIN_STYLE = {
     version: 8, sources: {}, layers: [{ id: "background", type: "background", paint: { "background-color": "#e9edf3" } }],
 };
+const STREETS = { tilejson: "3.0.0", tiles: ["https://tiles.openfreemap.org/planet/{z}/{x}/{y}.pbf"], minzoom: 0, maxzoom: 14 };
+const SATELLITE_STYLE = {
+    version: 8, sources: { imagery: { type: "raster", tiles: ["https://tiles.stadiamaps.com/data/imagery/{z}/{x}/{y}.png"], tileSize: 512, maxzoom: 18 } },
+    layers: [{ id: "imagery", type: "raster", source: "imagery" }],
+};
+/** A picture of one pixel. The map stretches it over the whole tile. */
+const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 
 /**
- * Answer the two public services ourselves. The tests then do not depend on them, and they do not
+ * Answer the three public services ourselves. The tests then do not depend on them, and they do not
  * use up what these projects give away for free.
  */
 export async function withoutPublicServices(context: BrowserContext) {
-    await context.route("https://tiles.openfreemap.org/**", (route) => route.fulfill({ json: PLAIN_STYLE }));
+    await context.route("https://tiles.openfreemap.org/**", (route) => {
+        const { pathname } = new URL(route.request().url());
+        // Tiles and fonts without any content are valid, so the maps stay plain and nothing fails.
+        return route.fulfill(pathname.startsWith("/styles/") ? { json: PLAIN_STYLE } : pathname === "/planet" ? { json: STREETS } : { body: "" });
+    });
+    await context.route("https://tiles.stadiamaps.com/**", (route) =>
+        route.fulfill(route.request().url().includes("/styles/") ? { json: SATELLITE_STYLE } : { body: PIXEL, contentType: "image/png" }));
     await context.route("https://photon.komoot.io/**", (route) => {
         const url = new URL(route.request().url());
         const found = Object.values(PLACES).filter((place) => url.pathname === "/reverse" || place.name.toLowerCase().startsWith((url.searchParams.get("q") ?? "").toLowerCase()));
@@ -65,23 +78,37 @@ export async function signOut(page: Page) {
     await expect(page).toHaveURL(/login/);
 }
 
-async function choosePlace(page: Page, field: "Pickup" | "Drop-off", place: Place) {
-    const input = page.getByRole("combobox", { name: field });
-    await input.fill(place.name);
+/** Find the open stop of the order form by its address and confirm it. This way needs neither GPS nor the map. */
+export async function choosePlace(page: Page, stop: "pickup" | "drop-off", place: Place) {
+    await page.getByRole("button", { name: "Enter the address" }).click();
+    await page.getByRole("combobox", { name: "Address" }).fill(place.name);
     await page.getByRole("option", { name: new RegExp(place.name) }).click();
-    await expect(input).toHaveValue(new RegExp(place.name));
+    await page.getByRole("button", { name: `Confirm the ${stop}` }).click();
+    await expect(page.getByRole("button", { name: `Change the ${stop}` })).toBeVisible();
 }
 
-/** Place an order in the customer's app and return its number. */
-export async function placeOrder(page: Page, from: Place, to: Place) {
-    await page.goto("/customer/new");
-    await choosePlace(page, "Pickup", from);
-    await choosePlace(page, "Drop-off", to);
+/** Send the filled order form and return the number of the order. */
+export async function sendOrder(page: Page) {
     await expect(page.getByText(/^about /)).toBeVisible();
-    await page.getByLabel(/What are you sending/).fill("End-to-end test parcel");
     await page.getByRole("button", { name: "Place order" }).click();
     await expect(page).toHaveURL(/\/customer\/orders\/\d+\/track/);
     return Number(/orders\/(\d+)/.exec(page.url())![1]);
+}
+
+export async function placeOrder(page: Page, from: Place, to: Place) {
+    await page.goto("/customer/new");
+    await choosePlace(page, "pickup", from);
+    await choosePlace(page, "drop-off", to);
+    await page.getByLabel(/What are you sending/).fill("End-to-end test parcel");
+    return sendOrder(page);
+}
+
+/** Take another map type and wait until the map shows it. */
+export async function chooseMap(page: Page, name: "Standard" | "Satellite" | "Dark") {
+    await page.getByRole("button", { name: /^Map type/ }).click();
+    await page.getByRole("radio", { name }).click();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(`[data-map-look="${name.toLowerCase()}"]`)).toBeVisible();
 }
 
 /** Start working with the simulated vehicle, at full speed. */

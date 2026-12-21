@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { openAs, PASSWORD, PEOPLE, PLACES, signIn, signOut, withoutPublicServices } from "./support/world";
+import { choosePlace, openAs, PASSWORD, PEOPLE, PLACES, signIn, signOut, withoutPublicServices } from "./support/world";
 
 test("a wrong password says so and keeps the address", async ({ page }) => {
     await page.goto("/customer/orders");
@@ -65,10 +65,8 @@ test("a map without streets and a missing route do not stop an order", async ({ 
     await page.route("**/api/routes/preview/", (route) => route.fulfill({ status: 503, json: { error: { code: "road_graph_unavailable", message: "The prepared road network is unavailable." } } }));
     await page.goto("/customer/new");
     await expect(page.getByText("The streets can't be loaded")).toBeVisible();
-    for (const [field, place] of [["Pickup", PLACES.civilLines], ["Drop-off", PLACES.kashmirRoad]] as const) {
-        await page.getByRole("combobox", { name: field }).fill(place.name);
-        await page.getByRole("option", { name: new RegExp(place.name) }).click();
-    }
+    await choosePlace(page, "pickup", PLACES.civilLines);
+    await choosePlace(page, "drop-off", PLACES.kashmirRoad);
     await expect(page.getByRole("img", { name: /^Pickup/ })).toBeVisible();
     await expect(page.getByText("The distance can't be calculated right now")).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole("button", { name: "Place order" })).toBeEnabled();

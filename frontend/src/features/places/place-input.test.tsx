@@ -11,14 +11,14 @@ vi.mock("./api", () => ({ canSearchPlaces: true, searchPlaces }));
 
 const match = (title: string): PlaceMatch => ({ id: title, title, detail: "Gujranwala", address: `${title}, Gujranwala`, lng: 74.19, lat: 32.17 });
 
-function Form({ onPlace }: { onPlace: (place: PlaceMatch) => void }) {
+function Form({ onPlace, hasPlace }: { onPlace: (place: PlaceMatch) => void; hasPlace: boolean }) {
     const [text, setText] = useState("");
-    return <PlaceInput aria-label="Pickup" value={text} onText={setText} onPlace={onPlace} />;
+    return <PlaceInput aria-label="Pickup" value={text} onText={setText} onPlace={onPlace} hasPlace={hasPlace} />;
 }
 
-function show() {
+function show(hasPlace = false) {
     const onPlace = vi.fn();
-    render(<QueryClientProvider client={new QueryClient()}><Form onPlace={onPlace} /></QueryClientProvider>);
+    render(<QueryClientProvider client={new QueryClient()}><Form onPlace={onPlace} hasPlace={hasPlace} /></QueryClientProvider>);
     return { onPlace, user: userEvent.setup(), field: screen.getByRole("combobox", { name: "Pickup" }) };
 }
 
@@ -42,6 +42,15 @@ test("a search that does not answer points to the map", async () => {
     const { user, field } = show();
     await user.type(field, "Model");
     expect(await screen.findByText(/address search doesn't answer/)).toHaveTextContent("Click on the map");
+});
+
+test("somebody who has a place and only describes it better is not disturbed", async () => {
+    searchPlaces.mockResolvedValue([]);
+    const { user, field } = show(true);
+    await user.type(field, "Blue gate");
+    await waitFor(() => expect(searchPlaces).toHaveBeenCalled());
+    await waitFor(() => expect(field).toHaveAttribute("aria-expanded", "false"));
+    expect(screen.queryByText(/No place with this name/)).not.toBeInTheDocument();
 });
 
 test("two letters are not worth a request", async () => {

@@ -1,6 +1,5 @@
 import { ArrowLeft, Bike, MapPinOff, Search } from "lucide-react";
-import { useEffect, useState } from "react";
-import { useMap } from "react-map-gl/maplibre";
+import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
 import { ConnectionIndicator } from "@/components/shared/connection-indicator";
@@ -14,9 +13,10 @@ import { RiderLine } from "@/features/delivery/rider-line";
 import { nextStop, VEHICLE_LABELS } from "@/features/delivery/status";
 import { StopsList } from "@/features/delivery/stops-list";
 import { useDispatchOrder } from "@/features/dispatch/api";
+import { FollowCamera } from "@/features/map/follow-camera";
 import { stopsOf } from "@/features/map/geometry";
 import { StopMarker } from "@/features/map/stop-marker";
-import { useFullscreen } from "@/features/map/use-fullscreen";
+import { FULLSCREEN, useFullscreen } from "@/features/map/use-fullscreen";
 import { ProgressLine } from "@/features/tracking/progress-line";
 import { useRouteAhead } from "@/features/tracking/use-route-ahead";
 import { useNow } from "@/hooks/use-now";
@@ -44,18 +44,9 @@ function Signal({ rider }: { rider: ShownRider }) {
 }
 
 /** Keeps the camera on the selected rider until somebody drags the map. */
-function FollowRider({ fleet, rider, following }: { fleet: Fleet; rider: ShownRider; following: boolean }) {
-    const { current: map } = useMap();
-    const sequence = rider.location?.sequence;
-    useEffect(() => {
-        const { location } = rider;
-        if (map && following && location) {
-            map.easeTo({ center: [location.longitude, location.latitude], zoom: Math.max(map.getZoom(), 14.5), duration: 900 });
-        }
-        // Only a new position moves the camera, not every other change of the rider.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [map, fleet, following, rider.rider_id, sequence]);
-    return null;
+function FollowRider({ rider: { location, receivedAt }, following }: { rider: ShownRider; following: boolean }) {
+    const position = location && { lng: location.longitude, lat: location.latitude, receivedAt, glideMs: 900 };
+    return <FollowCamera position={position} following={following} zoom={14.5} />;
 }
 
 /** The delivery of the selected rider on the map: both stops and the way that is left. */
@@ -206,7 +197,7 @@ export function Component() {
     const ahead = useRouteAhead(position, stops && target && stops[target], selected && target ? `${selected.delivery_id}-${target}` : null);
 
     return (
-        <div className={cn("flex h-full flex-col bg-background lg:flex-row", fullscreen && "fixed inset-0 z-40")}>
+        <div className={cn("flex h-full flex-col bg-background lg:flex-row", fullscreen && FULLSCREEN)}>
             <div className="relative min-h-0 flex-1">
                 <FleetMap
                     fleet={fleet} riders={selected && !shown.includes(selected) ? [...shown, selected] : shown} selectedId={selected?.rider_id ?? null}
@@ -214,7 +205,7 @@ export function Component() {
                     onFollow={selected ? () => setFollowing(!following) : undefined} onMovedByHand={() => setFollowing(false)}
                 >
                     {selected && stops ? <SelectedRoute rider={selected} fleet={fleet} ahead={ahead} stops={stops} /> : null}
-                    {selected ? <FollowRider fleet={fleet} rider={selected} following={following} /> : null}
+                    {selected ? <FollowRider key={selected.rider_id} rider={selected} following={following} /> : null}
                 </FleetMap>
             </div>
             <aside aria-label="Riders" className="flex h-[46dvh] shrink-0 flex-col border-t bg-card lg:h-auto lg:w-96 lg:border-t-0 lg:border-l">

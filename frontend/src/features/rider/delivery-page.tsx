@@ -10,9 +10,11 @@ import { nextStop } from "@/features/delivery/status";
 import { StopsList } from "@/features/delivery/stops-list";
 import { stopsOf } from "@/features/map/geometry";
 import { StopIcon } from "@/features/map/stop-icon";
+import { FULLSCREEN, useFullscreen } from "@/features/map/use-fullscreen";
 import { Arrival } from "@/features/tracking/arrival";
 import { TrackingMap } from "@/features/tracking/tracking-map";
 import { useRouteAhead } from "@/features/tracking/use-route-ahead";
+import { cn } from "@/lib/utils";
 import type { RiderDelivery } from "@/types/api";
 
 import { useActiveDelivery, useRider } from "./api";
@@ -27,6 +29,7 @@ function ActiveDelivery({ delivery }: { delivery: RiderDelivery }) {
     const { data: rider } = useRider();
     const source = useGps((state) => state.source);
     const [starting, setStarting] = useState(false);
+    const [fullscreen, toggleFullscreen] = useFullscreen();
     const { glide, position } = useOwnPosition();
     const stops = stopsOf(delivery);
     const target = nextStop(delivery.status);
@@ -42,11 +45,12 @@ function ActiveDelivery({ delivery }: { delivery: RiderDelivery }) {
     };
 
     return (
-        <div className="flex h-full flex-col lg:flex-row">
+        <div className={cn("flex h-full flex-col bg-background lg:flex-row", fullscreen && FULLSCREEN)}>
             <div className="relative min-h-0 flex-1">
                 <TrackingMap
                     id={delivery.id} stops={stops} vehicle={rider?.vehicle_type} status={delivery.status} position={position}
                     glide={glide} ahead={ahead} stale={false} label="Map of your way" follow
+                    fullscreen={fullscreen} onFullscreen={toggleFullscreen}
                 />
             </div>
             <aside aria-label="Next step" className="flex max-h-[58dvh] shrink-0 flex-col border-t bg-card shadow-lg lg:max-h-none lg:w-96 lg:border-t-0 lg:border-l lg:shadow-none">

@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
 
+/** For the element that covers everything in full screen mode. */
+export const FULLSCREEN = "fixed inset-0 z-40";
+
 /**
  * Let a part of the page cover everything. The page itself goes to full screen, not the map alone,
  * because dialogs and messages would be invisible otherwise.

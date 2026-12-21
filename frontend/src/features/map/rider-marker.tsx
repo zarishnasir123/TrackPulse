@@ -51,11 +51,11 @@ export function RiderMarker({ glide, vehicle = "", stale = false, label = "Rider
 
     return createPortal(
         <div role="img" aria-label={label} className={cn("relative z-10 flex size-11 items-center justify-center", stale && "grayscale")}>
-            {stale ? null : <span className="absolute inset-0 animate-ping rounded-full bg-primary/30 [animation-duration:2.4s]" />}
+            {stale ? null : <span className="absolute inset-0 animate-ping rounded-full bg-rider/35 [animation-duration:2.4s]" />}
             <span ref={arrow} className="absolute inset-0 opacity-0" aria-hidden="true">
-                <span className="absolute -top-1 left-1/2 h-0 w-0 -translate-x-1/2 border-x-[7px] border-b-[9px] border-x-transparent border-b-primary" />
+                <span className="absolute -top-1 left-1/2 h-0 w-0 -translate-x-1/2 border-x-[7px] border-b-[9px] border-x-transparent border-b-rider drop-shadow-[0_0_1px_rgb(0_0_0/0.7)]" />
             </span>
-            <span className="relative flex size-9 items-center justify-center rounded-full border-[3px] border-white bg-primary text-primary-foreground shadow-md dark:border-sidebar">
+            <span className="relative flex size-9 items-center justify-center rounded-full border-[3px] border-marker-ring bg-rider text-rider-foreground shadow-[0_2px_6px_rgb(0_0_0/0.45)]">
                 <Icon className="size-4.5" aria-hidden="true" />
             </span>
         </div>,

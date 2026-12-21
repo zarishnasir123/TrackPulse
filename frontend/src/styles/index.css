@@ -3,6 +3,9 @@
 @import "maplibre-gl/dist/maplibre-gl.css" layer(base);
 
 @custom-variant dark (&:is(.dark *));
+/* Maps without room for all buttons below each other. A wide one shows them side by side, a narrow one has no zoom buttons. */
+@custom-variant low-map { @container (max-height: 330px) and (min-width: 480px) { @slot; } }
+@custom-variant small-map { @container (max-height: 330px) and (max-width: 479.98px) { @slot; } }
 
 :root {
     --radius: 0.5rem;
@@ -41,6 +44,9 @@
     --pickup: #1f3357;
     --pickup-foreground: #ffffff;
     --dropoff: #c8680a;
+    --rider: #087f8c;
+    --rider-foreground: #ffffff;
+    --marker-ring: #ffffff;
 
     --sidebar: #101b2f;
     --sidebar-foreground: #b9c5d6;
@@ -127,6 +133,9 @@
     --color-pickup: var(--pickup);
     --color-pickup-foreground: var(--pickup-foreground);
     --color-dropoff: var(--dropoff);
+    --color-rider: var(--rider);
+    --color-rider-foreground: var(--rider-foreground);
+    --color-marker-ring: var(--marker-ring);
     --color-sidebar: var(--sidebar);
     --color-sidebar-foreground: var(--sidebar-foreground);
     --color-sidebar-muted: var(--sidebar-muted);
@@ -181,6 +190,26 @@
     .tabular {
         font-variant-numeric: tabular-nums;
     }
+}
+
+/* What lies on a map follows the chosen map style. The theme of the app says nothing about the map. */
+[data-map-look] {
+    --pickup: #1f3357;
+    --pickup-foreground: #ffffff;
+}
+
+[data-map-look="satellite"] {
+    --dropoff: #e06f00;
+    --rider: #0a919d;
+}
+
+[data-map-look="dark"] {
+    --pickup: #eef3fc;
+    --pickup-foreground: #14213a;
+    --dropoff: #ee8a1d;
+    --rider: #37ddd4;
+    --rider-foreground: #04262a;
+    --marker-ring: #0b1526;
 }
 
 /* MapLibre draws its own controls and popups. They follow the theme of the app. */

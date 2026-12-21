@@ -5,7 +5,7 @@ import { Layer, type MapMouseEvent, Source, useMap } from "react-map-gl/maplibre
 import { BaseMap } from "@/features/map/base-map";
 import { boundsOf } from "@/features/map/geometry";
 import { MapControls } from "@/features/map/map-controls";
-import { useUi } from "@/stores/ui-store";
+import { useMapLook } from "@/features/map/map-look";
 
 import type { Fleet } from "./fleet";
 import { FLEET_IMAGES } from "./marker-images";
@@ -21,7 +21,7 @@ const NOBODY = { type: "FeatureCollection" as const, features: [] };
  */
 function FleetSource({ fleet, shownIds, selectedId }: { fleet: Fleet; shownIds: ReadonlySet<number>; selectedId: number | null }) {
     const { current: map } = useMap();
-    const dark = useUi((state) => state.dark);
+    const look = useMapLook();
 
     useEffect(() => {
         if (!map) {
@@ -52,7 +52,7 @@ function FleetSource({ fleet, shownIds, selectedId }: { fleet: Fleet; shownIds: 
             timer ??= setTimeout(draw, Math.max(0, REDRAW_MS - (performance.now() - drawnAt)));
         };
         schedule();
-        // Another theme is another style, and a new style starts with an empty source.
+        // A map that had to be built anew starts with an empty source.
         map.on("styledata", schedule);
         const leave = fleet.subscribeFrames(schedule);
         return () => {
@@ -62,8 +62,6 @@ function FleetSource({ fleet, shownIds, selectedId }: { fleet: Fleet; shownIds: 
         };
     }, [map, fleet, shownIds, selectedId]);
 
-    const ink = dark ? "#e6ebf3" : "#14213a";
-    const paper = dark ? "#0b1322" : "#ffffff";
     return (
         <Source id={SOURCE} type="geojson" data={NOBODY} cluster clusterMaxZoom={13} clusterRadius={40}>
             <Layer
@@ -80,7 +78,7 @@ function FleetSource({ fleet, shownIds, selectedId }: { fleet: Fleet; shownIds: 
             />
             <Layer
                 id="fleet-selected" type="circle" filter={["all", ["!", ["has", "point_count"]], ["get", "selected"]]}
-                paint={{ "circle-radius": 21, "circle-color": "#0a7783", "circle-opacity": 0.22, "circle-stroke-color": "#0a7783", "circle-stroke-width": 1.5 }}
+                paint={{ "circle-radius": 21, "circle-color": look.accent, "circle-opacity": 0.28, "circle-stroke-color": look.accent, "circle-stroke-width": 2 }}
             />
             <Layer
                 id="fleet-arrows" type="symbol" filter={["all", ["!", ["has", "point_count"]], ["get", "moving"]]}
@@ -96,7 +94,7 @@ function FleetSource({ fleet, shownIds, selectedId }: { fleet: Fleet; shownIds: 
                     "text-field": ["step", ["zoom"], "", 12.5, ["get", "name"]], "text-font": ["Noto Sans Regular"], "text-size": 11,
                     "text-offset": [0, 1.4], "text-anchor": "top", "text-optional": true,
                 }}
-                paint={{ "text-color": ink, "text-halo-color": paper, "text-halo-width": 1.5 }}
+                paint={{ "text-color": look.ink, "text-halo-color": look.paper, "text-halo-width": 1.6 }}
             />
         </Source>
     );

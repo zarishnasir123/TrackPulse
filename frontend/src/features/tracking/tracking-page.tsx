@@ -14,7 +14,7 @@ import { DELIVERY_STATUS } from "@/features/delivery/status";
 import { StopsList } from "@/features/delivery/stops-list";
 import { Timeline } from "@/features/delivery/timeline";
 import { stopsOf } from "@/features/map/geometry";
-import { useFullscreen } from "@/features/map/use-fullscreen";
+import { FULLSCREEN, useFullscreen } from "@/features/map/use-fullscreen";
 import { useOrder } from "@/features/orders/api";
 import { CancelOrder } from "@/features/orders/cancel-order";
 import { HandoverCode } from "@/features/orders/handover-code";
@@ -78,7 +78,7 @@ function TrackOrder({ order }: { order: Order }) {
     const { status, over, tracking, position, ahead, stale } = useLiveOrder(order);
 
     return (
-        <div className={cn("flex h-full flex-col bg-background lg:flex-row", fullscreen && "fixed inset-0 z-40")}>
+        <div className={cn("flex h-full flex-col bg-background lg:flex-row", fullscreen && FULLSCREEN)}>
             <div className="relative min-h-0 flex-1">
                 <TrackingMap
                     id={order.id} stops={stopsOf(order)} vehicle={delivery.assigned_rider?.vehicle_type} status={status}
