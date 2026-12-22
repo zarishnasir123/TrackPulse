@@ -130,7 +130,7 @@ The short list: designing before coding, enforcing rules in PostgreSQL, the tran
 
 ## Limits
 
-- It runs locally only. The whole stack needs about 4 GB of memory, and free hosting of that size needed a credit card.
+- **Not deployed online, because of paid hosting.** The whole system (PostgreSQL, Redis, three Kafka brokers, the web server and six background workers) needs about 4 GB of memory. Free hosting plans are much smaller, and the plans that are big enough cost money or need a credit card. So TrackPulse runs on my own computer, and the screenshots above show it working.
 - Satellite maps work without a key only on your own computer.
 - Drive times use typical road speeds, not live traffic.
 - One city (Gujranwala). Places outside the service area are refused.
